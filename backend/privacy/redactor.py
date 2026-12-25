@@ -10,7 +10,7 @@ import tempfile
 from typing import Iterator
 
 from fastapi import HTTPException
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 import pymupdf
 
 from backend.schemas.common import RedactionCheckStatus
@@ -123,7 +123,7 @@ def validate_upload_bytes(
     detected_mime = detect_document_mime(raw_bytes)
     if declared_mime:
         normalized_declared = declared_mime.strip().lower()
-        if normalized_declared == "image/jpg":
+        if normalized_declared in ("image/jpg", "image/pjpeg"):
             normalized_declared = "image/jpeg"
         if (
             normalized_declared
@@ -217,10 +217,15 @@ def sanitize_text_for_storage(text: str) -> str:
 
 
 def _strip_image_metadata(raw_bytes: bytes, mime_type: str) -> bytes:
-    """Re-encode image pixels into a fresh buffer without EXIF or auxiliary metadata."""
+    """Apply EXIF orientation, then copy pixels into a fresh buffer without EXIF metadata."""
     with Image.open(BytesIO(raw_bytes)) as img:
-        mode = "RGB" if mime_type == "image/jpeg" and img.mode not in ("RGB", "L") else img.mode
-        converted = img.convert(mode) if converted_needed(img.mode, mode) else img
+        oriented = ImageOps.exif_transpose(img)
+        mode = (
+            "RGB"
+            if mime_type == "image/jpeg" and oriented.mode not in ("RGB", "L")
+            else oriented.mode
+        )
+        converted = oriented.convert(mode) if converted_needed(oriented.mode, mode) else oriented
         clean = Image.new(converted.mode, converted.size)
         clean.paste(converted)
         out = BytesIO()

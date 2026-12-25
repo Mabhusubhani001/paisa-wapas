@@ -113,6 +113,7 @@ def test_upload_end_to_end_session_reload_and_delete(tmp_path, monkeypatch):
         assert session["extraction_status"] == "validated"
         assert session["redaction_check_status"] == "passed_automated_check"
         assert session["summary_metrics"]["finding_count"] == 3
+        assert len(body["extracted_preview"]) == 11
         assert body["telemetry"][0]["usage_source"] == "provider_reported"
         assert "test-key-never-leaked" not in res.text
 
@@ -120,6 +121,8 @@ def test_upload_end_to_end_session_reload_and_delete(tmp_path, monkeypatch):
         reloaded = client.get(f"/api/sessions/{sid}")
         assert reloaded.status_code == 200
         assert reloaded.json()["session_id"] == sid
+        assert reloaded.json()["is_synthetic_demo"] is False
+        assert reloaded.json()["redaction_check_status"] == "passed_automated_check"
 
         deleted = client.delete(f"/api/sessions/{sid}")
         assert deleted.status_code == 200
@@ -281,3 +284,59 @@ async def test_doc_ai_adapter_failure_simulations(monkeypatch):
 
 async def _noop_sleep(_seconds: float) -> None:
     return None
+
+
+async def test_doc_ai_adapter_auto_detect_classify_routes_to_invoice_schema(monkeypatch):
+    adapter = SarvamDocumentAIAdapter(
+        api_key="test-key",
+        poll_interval_seconds=0.0,
+        poll_timeout_seconds=1.0,
+    )
+    seen_schemas: list[str] = []
+
+    class AutoClassifyClient:
+        def __init__(self, **_kwargs):
+            self.doc_ai = self
+
+        async def classify(self, **_kwargs):
+            return SimpleNamespace(job_id="cls-1", status="accepted")
+
+        async def extract(self, **kwargs):
+            seen_schemas.append(kwargs["schema"])
+            return SimpleNamespace(job_id="ext-1", status="accepted")
+
+        async def get_status(self, **_kwargs):
+            return SimpleNamespace(status="completed", usage={"pages_processed": 1})
+
+        async def get_results(self, *, job_id: str, **_kwargs):
+            if job_id == "cls-1":
+                return SimpleNamespace(
+                    result=SimpleNamespace(type="kirana_bill", suggested_type=None),
+                    usage={"pages_processed": 1},
+                )
+            return SimpleNamespace(
+                result={
+                    "declared_grand_total_inr": "2680.00",
+                    "line_items": [
+                        {
+                            "item_name": "RENAL N 70G CANDIOLI",
+                            "quantity": "1",
+                            "mrp_inr": "2590.00",
+                            "unit_price_inr": "2680.00",
+                            "line_total_inr": "2680.00",
+                        }
+                    ],
+                },
+                usage={"pages_processed": 1},
+            )
+
+    monkeypatch.setattr("backend.sarvam.adapters.doc_ai_adapter.AsyncSarvamAI", AutoClassifyClient)
+    doc, usage = await adapter.extract_document(
+        b"%PDF-1.4", mime_type="application/pdf", doc_type="auto"
+    )
+    assert doc.doc_type == "kirana_bill"
+    assert doc.extraction_status == "validated"
+    assert doc.line_items[0].mrp_paise == 259000
+    assert doc.line_items[0].unit_price_paise == 268000
+    assert "mrp_inr" in seen_schemas[0]
+    assert usage.status == "ok"

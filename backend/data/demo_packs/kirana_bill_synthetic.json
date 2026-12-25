@@ -1,0 +1,65 @@
+{
+  "doc_type": "kirana_bill",
+  "language_detected": "en-IN",
+  "extraction_status": "validated",
+  "extraction_confidence": 0.99,
+  "validation_errors": [],
+  "declared_subtotal_paise": 86400,
+  "declared_tax_paise": 0,
+  "declared_grand_total_paise": 91400,
+  "transactions": [],
+  "line_items": [
+    {
+      "item_name": "Basmati Rice 1kg",
+      "quantity": "2",
+      "unit_price_paise": 12000,
+      "tax_paise": 0,
+      "line_total_paise": 29000,
+      "pharma_attributes": null,
+      "provenance": {
+        "page_no": 1,
+        "row_index": 0,
+        "raw_text_redacted": "Basmati Rice 1kg | Qty 2 x Rs 120.00 | Billed Rs 290.00"
+      }
+    },
+    {
+      "item_name": "Toor Dal 1kg",
+      "quantity": "1",
+      "unit_price_paise": 16500,
+      "tax_paise": 0,
+      "line_total_paise": 16500,
+      "pharma_attributes": null,
+      "provenance": {
+        "page_no": 1,
+        "row_index": 1,
+        "raw_text_redacted": "Toor Dal 1kg | Qty 1 x Rs 165.00 | Billed Rs 165.00"
+      }
+    },
+    {
+      "item_name": "Toor Dal 1kg",
+      "quantity": "1",
+      "unit_price_paise": 16500,
+      "tax_paise": 0,
+      "line_total_paise": 16500,
+      "pharma_attributes": null,
+      "provenance": {
+        "page_no": 1,
+        "row_index": 2,
+        "raw_text_redacted": "Toor Dal 1kg | Qty 1 x Rs 165.00 | Billed Rs 165.00"
+      }
+    },
+    {
+      "item_name": "Cold-Pressed Mustard Oil 1L",
+      "quantity": "1",
+      "unit_price_paise": 23238,
+      "tax_paise": 1162,
+      "line_total_paise": 24400,
+      "pharma_attributes": null,
+      "provenance": {
+        "page_no": 1,
+        "row_index": 3,
+        "raw_text_redacted": "Cold-Pressed Mustard Oil 1L | 1 x Rs 232.38 + GST Rs 11.62 | Billed Rs 244.00"
+      }
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "doc_type": "pharmacy_bill",
+  "language_detected": "en-IN",
+  "extraction_status": "validated",
+  "extraction_confidence": 0.98,
+  "validation_errors": [],
+  "declared_subtotal_paise": 21200,
+  "declared_tax_paise": 0,
+  "declared_grand_total_paise": 21200,
+  "transactions": [],
+  "line_items": [
+    {
+      "item_name": "Dolo 650 Tablet (15s)",
+      "quantity": "2",
+      "unit_price_paise": 3400,
+      "tax_paise": 0,
+      "line_total_paise": 6800,
+      "pharma_attributes": {
+        "active_ingredient": "Paracetamol",
+        "strength": "650mg",
+        "dosage_form": "tablet",
+        "formulation_type": "IR",
+        "pack_size": 15
+      },
+      "provenance": {
+        "page_no": 1,
+        "row_index": 0,
+        "raw_text_redacted": "Dolo 650 Tablet (Paracetamol 650mg IR, 15s) | Qty 2 x Rs 34.00 = Rs 68.00"
+      }
+    },
+    {
+      "item_name": "Telma 40 Tablet (10s)",
+      "quantity": "1",
+      "unit_price_paise": 11900,
+      "tax_paise": 0,
+      "line_total_paise": 11900,
+      "pharma_attributes": {
+        "active_ingredient": "Telmisartan",
+        "strength": "40mg",
+        "dosage_form": "tablet",
+        "formulation_type": "IR",
+        "pack_size": 10
+      },
+      "provenance": {
+        "page_no": 1,
+        "row_index": 1,
+        "raw_text_redacted": "Telma 40 Tablet (Telmisartan 40mg IR, 10s) | Qty 1 x Rs 119.00 = Rs 119.00"
+      }
+    },
+    {
+      "item_name": "Glycomet Strip (Unlabeled Strength)",
+      "quantity": "1",
+      "unit_price_paise": 2500,
+      "tax_paise": 0,
+      "line_total_paise": 2500,
+      "pharma_attributes": {
+        "active_ingredient": "Metformin",
+        "strength": null,
+        "dosage_form": "tablet",
+        "formulation_type": null,
+        "pack_size": null
+      },
+      "provenance": {
+        "page_no": 1,
+        "row_index": 2,
+        "raw_text_redacted": "Glycomet Strip (Metformin — strength/release/pack omitted) | Qty 1 = Rs 25.00"
+      }
+    }
+  ]
+}

@@ -162,3 +162,23 @@ def test_isolated_temp_dir_cleans_up_on_exception():
             raise RuntimeError("boom")
     assert created_path is not None
     assert not created_path.exists()
+
+
+def test_exif_orientation_transposed_before_stripping_metadata():
+    # Portrait image stored rotated as 40x20 with EXIF Orientation=6 (Rotate 90 CW -> 20x40 upright)
+    img = Image.new("RGB", (40, 20), color=(10, 80, 120))
+    exif = img.getexif()
+    exif[274] = 6  # Orientation tag
+    out = BytesIO()
+    img.save(out, format="JPEG", exif=exif.tobytes())
+
+    res = redact_derivative_document(
+        out.getvalue(),
+        max_upload_bytes=10_000_000,
+        max_pdf_pages=10,
+        redact_pii=True,
+    )
+    assert res.mime_type == "image/jpeg"
+    with Image.open(BytesIO(res.derivative_bytes)) as clean_img:
+        assert clean_img.size == (20, 40)
+        assert 274 not in clean_img.getexif()

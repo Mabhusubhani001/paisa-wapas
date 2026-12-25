@@ -1,0 +1,155 @@
+{
+  "doc_type": "pharmacy_bill",
+  "extraction_status": "validated",
+  "summary_metrics": {
+    "one_time_observed_total_paise": 15160,
+    "recurring_cycle_total_paise": 0,
+    "annualised_estimate_total_paise": 0,
+    "illustrative_sip_10yr_total_paise": 0,
+    "finding_count": 3
+  },
+  "findings": [
+    {
+      "finding_id": "pharma-cmp-47d037922d",
+      "category": "pharma_comparison",
+      "title": "Unit-price comparison: Dolo 650 Tablet (15s) vs. Jan Aushadhi Paracetamol 650mg",
+      "verification_status": "probable",
+      "observed_evidence": [
+        {
+          "page_no": 1,
+          "row_index": 0,
+          "raw_text_redacted": "Dolo 650 Tablet (Paracetamol 650mg IR, 15s) | Qty 2 x Rs 34.00 = Rs 68.00"
+        }
+      ],
+      "extraction_status": "validated",
+      "deterministic_calc": {
+        "rule_id": "pharma_6attr_unit_comparison",
+        "rule_version": "pharma_match_v1.0",
+        "inputs": {
+          "item_name": "Dolo 650 Tablet (15s)",
+          "active_ingredient": "Paracetamol",
+          "strength": "650mg",
+          "dosage_form": "tablet",
+          "formulation_type": "IR",
+          "pack_size": 15,
+          "total_units": "30",
+          "billed_unit_paise": 227,
+          "reference_unit_paise": 100,
+          "reference_pack_mrp_paise": 1500
+        },
+        "one_time_observed_paise": 3810,
+        "recurring_cycle_paise": null,
+        "annualised_estimate_paise": null,
+        "illustrative_sip_10yr_paise": null,
+        "sip_assumption_note": null,
+        "explanation": "Matched all 6 attributes (Paracetamol 650mg tablet, IR, pack of 15): billed ~\u20b92.27/unit vs. Jan Aushadhi reference \u20b91.00/unit (potential difference \u20b938.10 across 30 units)."
+      },
+      "prism_triage": null,
+      "guidance_draft": null,
+      "regulatory_basis": {
+        "source_key": "pmbjp_jan_aushadhi",
+        "verification_status": "verified",
+        "summary": "PMBI Product & MRP Catalog: Official Jan Aushadhi MRP catalog for informational generic unit-price comparisons (subject to strict 6-attribute alignment and doctor/pharmacist consultation).",
+        "effective_date": "2013-01-01"
+      },
+      "assumptions_and_limitations": [
+        "Informational price comparison only \u2014 never alter, substitute, or stop prescribed medication on your own. Always consult your prescribing doctor or a licensed pharmacist.",
+        "Potential unit-price comparison only \u2014 not a guaranteed saving (stock and prescriber suitability vary).",
+        "Reference catalog source: https://www.janaushadhi.gov.in/product.aspx (last verified 2026-12-25)."
+      ]
+    },
+    {
+      "finding_id": "pharma-cmp-324e71faf0",
+      "category": "pharma_comparison",
+      "title": "Unit-price comparison: Telma 40 Tablet (10s) vs. Jan Aushadhi Telmisartan 40mg",
+      "verification_status": "probable",
+      "observed_evidence": [
+        {
+          "page_no": 1,
+          "row_index": 1,
+          "raw_text_redacted": "Telma 40 Tablet (Telmisartan 40mg IR, 10s) | Qty 1 x Rs 119.00 = Rs 119.00"
+        }
+      ],
+      "extraction_status": "validated",
+      "deterministic_calc": {
+        "rule_id": "pharma_6attr_unit_comparison",
+        "rule_version": "pharma_match_v1.0",
+        "inputs": {
+          "item_name": "Telma 40 Tablet (10s)",
+          "active_ingredient": "Telmisartan",
+          "strength": "40mg",
+          "dosage_form": "tablet",
+          "formulation_type": "IR",
+          "pack_size": 10,
+          "total_units": "10",
+          "billed_unit_paise": 1190,
+          "reference_unit_paise": 55,
+          "reference_pack_mrp_paise": 550
+        },
+        "one_time_observed_paise": 11350,
+        "recurring_cycle_paise": null,
+        "annualised_estimate_paise": null,
+        "illustrative_sip_10yr_paise": null,
+        "sip_assumption_note": null,
+        "explanation": "Matched all 6 attributes (Telmisartan 40mg tablet, IR, pack of 10): billed ~\u20b911.90/unit vs. Jan Aushadhi reference \u20b90.55/unit (potential difference \u20b9113.50 across 10 units)."
+      },
+      "prism_triage": null,
+      "guidance_draft": null,
+      "regulatory_basis": {
+        "source_key": "pmbjp_jan_aushadhi",
+        "verification_status": "verified",
+        "summary": "PMBI Product & MRP Catalog: Official Jan Aushadhi MRP catalog for informational generic unit-price comparisons (subject to strict 6-attribute alignment and doctor/pharmacist consultation).",
+        "effective_date": "2013-01-01"
+      },
+      "assumptions_and_limitations": [
+        "Informational price comparison only \u2014 never alter, substitute, or stop prescribed medication on your own. Always consult your prescribing doctor or a licensed pharmacist.",
+        "Potential unit-price comparison only \u2014 not a guaranteed saving (stock and prescriber suitability vary).",
+        "Reference catalog source: https://www.janaushadhi.gov.in/product.aspx (last verified 2026-12-25)."
+      ]
+    },
+    {
+      "finding_id": "pharma-inc-ce485c8fa2",
+      "category": "pharma_comparison",
+      "title": "Generic comparison unavailable (incomplete label): Glycomet Strip (Unlabeled Strength)",
+      "verification_status": "unverified",
+      "observed_evidence": [
+        {
+          "page_no": 1,
+          "row_index": 2,
+          "raw_text_redacted": "Glycomet Strip (Metformin \u2014 strength/release/pack omitted) | Qty 1 = Rs 25.00"
+        }
+      ],
+      "extraction_status": "validated",
+      "deterministic_calc": {
+        "rule_id": "pharma_6attr_guardrail",
+        "rule_version": "pharma_match_v1.0",
+        "inputs": {
+          "item_name": "Glycomet Strip (Unlabeled Strength)",
+          "missing_attributes": [
+            "strength",
+            "formulation_type",
+            "pack_size"
+          ]
+        },
+        "one_time_observed_paise": null,
+        "recurring_cycle_paise": null,
+        "annualised_estimate_paise": null,
+        "illustrative_sip_10yr_paise": null,
+        "sip_assumption_note": null,
+        "explanation": "Cannot safely match 'Glycomet Strip (Unlabeled Strength)' against generic reference prices because the bill omits required attribute(s): strength, formulation_type, pack_size. No savings claimed."
+      },
+      "prism_triage": null,
+      "guidance_draft": null,
+      "regulatory_basis": {
+        "source_key": null,
+        "verification_status": "not_applicable",
+        "summary": "Requires all 6 equivalence attributes before showing a price comparison.",
+        "effective_date": null
+      },
+      "assumptions_and_limitations": [
+        "Informational price comparison only \u2014 never alter, substitute, or stop prescribed medication on your own. Always consult your prescribing doctor or a licensed pharmacist.",
+        "Strict 6-attribute safety gate blocked comparison due to missing bill details."
+      ]
+    }
+  ]
+}

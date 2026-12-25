@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from backend.api.audit import router as audit_router
 from backend.api.rate_limit import SlidingWindowRateLimiter
 from backend.config import get_settings
+from backend.db.catalog import seed_jan_aushadhi_catalog
 from backend.db.sqlite import check_db_ready, init_db, purge_expired_sessions
 from backend.sarvam.adapters.doc_ai_adapter import SarvamDocumentAIAdapter
 
@@ -40,6 +41,7 @@ async def lifespan(_: FastAPI):
     settings = get_settings()
     sweep_stale_temp_dirs()
     await init_db(settings.database_path)
+    await seed_jan_aushadhi_catalog(settings.database_path)
     await purge_expired_sessions(settings.database_path)
     yield
 

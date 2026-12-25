@@ -1,0 +1,162 @@
+{
+  "doc_type": "kirana_bill",
+  "extraction_status": "validated",
+  "summary_metrics": {
+    "one_time_observed_total_paise": 26500,
+    "recurring_cycle_total_paise": 0,
+    "annualised_estimate_total_paise": 0,
+    "illustrative_sip_10yr_total_paise": 0,
+    "finding_count": 3
+  },
+  "findings": [
+    {
+      "finding_id": "bill-line-67434cabe1",
+      "category": "bill_overcharge",
+      "title": "Line arithmetic mismatch: Basmati Rice 1kg",
+      "verification_status": "confirmed",
+      "observed_evidence": [
+        {
+          "page_no": 1,
+          "row_index": 0,
+          "raw_text_redacted": "Basmati Rice 1kg | Qty 2 x Rs 120.00 | Billed Rs 290.00"
+        }
+      ],
+      "extraction_status": "validated",
+      "deterministic_calc": {
+        "rule_id": "line_item_arithmetic",
+        "rule_version": "bill_math_v1.0",
+        "inputs": {
+          "item_name": "Basmati Rice 1kg",
+          "quantity": "2",
+          "unit_price_paise": 12000,
+          "tax_paise": 0,
+          "expected_total_paise": 24000,
+          "billed_line_total_paise": 29000,
+          "tolerance_paise": 2
+        },
+        "one_time_observed_paise": 5000,
+        "recurring_cycle_paise": null,
+        "annualised_estimate_paise": null,
+        "illustrative_sip_10yr_paise": null,
+        "sip_assumption_note": null,
+        "explanation": "'Basmati Rice 1kg': 2 \u00d7 \u20b9120.00 = \u20b9240.00, but bill charged \u20b9290.00 (+\u20b950.00 discrepancy)."
+      },
+      "prism_triage": null,
+      "guidance_draft": null,
+      "regulatory_basis": {
+        "source_key": null,
+        "verification_status": "not_applicable",
+        "summary": "Arithmetic verification of printed invoice values; verify physically against store receipt.",
+        "effective_date": null
+      },
+      "assumptions_and_limitations": [
+        "Comparison assumes printed quantity, unit price, and line tax were accurately extracted.",
+        "Line rounding tolerance of \u00b12 paise applied."
+      ]
+    },
+    {
+      "finding_id": "bill-dup-fc1248c3ad",
+      "category": "bill_overcharge",
+      "title": "Possible duplicate line item: Toor Dal 1kg (\u00d72)",
+      "verification_status": "probable",
+      "observed_evidence": [
+        {
+          "page_no": 1,
+          "row_index": 1,
+          "raw_text_redacted": "Toor Dal 1kg | Qty 1 x Rs 165.00 | Billed Rs 165.00"
+        },
+        {
+          "page_no": 1,
+          "row_index": 2,
+          "raw_text_redacted": "Toor Dal 1kg | Qty 1 x Rs 165.00 | Billed Rs 165.00"
+        }
+      ],
+      "extraction_status": "validated",
+      "deterministic_calc": {
+        "rule_id": "duplicate_line_item",
+        "rule_version": "bill_math_v1.0",
+        "inputs": {
+          "item_name": "Toor Dal 1kg",
+          "occurrences": 2,
+          "line_total_paise": 16500
+        },
+        "one_time_observed_paise": 16500,
+        "recurring_cycle_paise": null,
+        "annualised_estimate_paise": null,
+        "illustrative_sip_10yr_paise": null,
+        "sip_assumption_note": null,
+        "explanation": "'Toor Dal 1kg' appears 2 times with identical quantity and total \u20b9165.00 (\u20b9165.00 across extra line(s))."
+      },
+      "prism_triage": null,
+      "guidance_draft": null,
+      "regulatory_basis": {
+        "source_key": null,
+        "verification_status": "not_applicable",
+        "summary": "Invoice pattern observation only; verify item count against physical goods received.",
+        "effective_date": null
+      },
+      "assumptions_and_limitations": [
+        "Identical line items can reflect legitimately buying two separate packs; confirm quantity before disputing."
+      ]
+    },
+    {
+      "finding_id": "bill-total-6ead91d50f",
+      "category": "bill_overcharge",
+      "title": "Invoice grand total exceeds sum of line items",
+      "verification_status": "confirmed",
+      "observed_evidence": [
+        {
+          "page_no": 1,
+          "row_index": 0,
+          "raw_text_redacted": "Basmati Rice 1kg | Qty 2 x Rs 120.00 | Billed Rs 290.00"
+        },
+        {
+          "page_no": 1,
+          "row_index": 1,
+          "raw_text_redacted": "Toor Dal 1kg | Qty 1 x Rs 165.00 | Billed Rs 165.00"
+        },
+        {
+          "page_no": 1,
+          "row_index": 2,
+          "raw_text_redacted": "Toor Dal 1kg | Qty 1 x Rs 165.00 | Billed Rs 165.00"
+        },
+        {
+          "page_no": 1,
+          "row_index": 3,
+          "raw_text_redacted": "Cold-Pressed Mustard Oil 1L | 1 x Rs 232.38 + GST Rs 11.62 | Billed Rs 244.00"
+        }
+      ],
+      "extraction_status": "validated",
+      "deterministic_calc": {
+        "rule_id": "invoice_grand_total",
+        "rule_version": "bill_math_v1.0",
+        "inputs": {
+          "lines_sum_paise": 86400,
+          "invoice_level_tax_paise": 0,
+          "declared_discount_paise": 0,
+          "expected_grand_total_paise": 86400,
+          "declared_grand_total_paise": 91400,
+          "tolerance_paise": 100
+        },
+        "one_time_observed_paise": 5000,
+        "recurring_cycle_paise": null,
+        "annualised_estimate_paise": null,
+        "illustrative_sip_10yr_paise": null,
+        "sip_assumption_note": null,
+        "explanation": "Line items (+ tax) sum to \u20b9864.00, while declared grand total is \u20b9914.00 (+\u20b950.00 difference)."
+      },
+      "prism_triage": null,
+      "guidance_draft": null,
+      "regulatory_basis": {
+        "source_key": null,
+        "verification_status": "not_applicable",
+        "summary": "Arithmetic addition check across extracted bill rows.",
+        "effective_date": null
+      },
+      "assumptions_and_limitations": [
+        "Invoice-level rounding tolerance of \u00b1\u20b91.00 applied.",
+        "Addition check assumes no omitted bill rows, delivery charges, or carry-forward balances."
+      ]
+    }
+  ]
+}

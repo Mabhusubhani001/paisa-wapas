@@ -71,36 +71,67 @@ export function FindingCard({ finding }: FindingCardProps) {
         </div>
       </div>
 
-      <dl className="mt-4 grid grid-cols-1 gap-3 border-t border-[#E2E8F0] pt-4 sm:grid-cols-3">
-        <div>
-          <dt className="text-xs font-medium text-[#64748B]">Observed per Cycle</dt>
-          <dd className="mt-0.5 text-base font-semibold text-[#0F172A] tabular-nums">
-            {calc.recurring_cycle_paise !== null
-              ? formatPaiseINR(calc.recurring_cycle_paise)
-              : calc.one_time_observed_paise !== null
-                ? formatPaiseINR(calc.one_time_observed_paise)
+      {finding.category === "upi_autopay" ? (
+        <dl className="mt-4 grid grid-cols-1 gap-3 border-t border-[#E2E8F0] pt-4 sm:grid-cols-3">
+          <div>
+            <dt className="text-xs font-medium text-[#64748B]">Observed per Cycle</dt>
+            <dd className="mt-0.5 text-base font-semibold text-[#0F172A] tabular-nums">
+              {calc.recurring_cycle_paise !== null
+                ? formatPaiseINR(calc.recurring_cycle_paise)
                 : "—"}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs font-medium text-[#64748B]">Annualised Estimate</dt>
-          <dd className="mt-0.5 text-base font-semibold text-[#0F172A] tabular-nums">
-            {calc.annualised_estimate_paise !== null
-              ? formatPaiseINR(calc.annualised_estimate_paise)
-              : "—"}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs font-medium text-[#64748B]">
-            10-Yr SIP* (Illustrative)
-          </dt>
-          <dd className="mt-0.5 text-base font-semibold text-[#0F766E] tabular-nums">
-            {calc.illustrative_sip_10yr_paise !== null
-              ? formatPaiseINR(calc.illustrative_sip_10yr_paise)
-              : "—"}
-          </dd>
-        </div>
-      </dl>
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium text-[#64748B]">Annualised Estimate</dt>
+            <dd className="mt-0.5 text-base font-semibold text-[#0F172A] tabular-nums">
+              {calc.annualised_estimate_paise !== null
+                ? formatPaiseINR(calc.annualised_estimate_paise)
+                : "—"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium text-[#64748B]">
+              10-Yr SIP* (Illustrative)
+            </dt>
+            <dd className="mt-0.5 text-base font-semibold text-[#0F766E] tabular-nums">
+              {calc.illustrative_sip_10yr_paise !== null
+                ? formatPaiseINR(calc.illustrative_sip_10yr_paise)
+                : "—"}
+            </dd>
+          </div>
+        </dl>
+      ) : (
+        <dl className="mt-4 grid grid-cols-1 gap-3 border-t border-[#E2E8F0] pt-4 sm:grid-cols-2">
+          <div>
+            <dt className="text-xs font-medium text-[#64748B]">
+              {finding.category === "pharma_comparison"
+                ? "Potential Unit-Price Comparison"
+                : finding.category === "fee_review"
+                  ? "Observed Fee Charge"
+                  : "Observed One-Time Discrepancy"}
+            </dt>
+            <dd className="mt-0.5 text-base font-semibold text-[#0F172A] tabular-nums">
+              {calc.one_time_observed_paise !== null
+                ? formatPaiseINR(calc.one_time_observed_paise)
+                : "Withheld (incomplete label)"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium text-[#64748B]">Evidence Scope</dt>
+            <dd className="mt-0.5 text-sm font-medium text-[#475569]">
+              {finding.observed_evidence.length} extracted line(s)
+            </dd>
+          </div>
+        </dl>
+      )}
+
+      {finding.category === "pharma_comparison" ? (
+        <p className="mt-3 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs leading-relaxed text-[#92400E]">
+          Informational price comparison only — never alter, substitute, or stop
+          prescribed medication on your own. Always consult your prescribing doctor
+          or a licensed pharmacist.
+        </p>
+      ) : null}
 
       <div className="mt-4">
         <button

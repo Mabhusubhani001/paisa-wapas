@@ -35,6 +35,7 @@ class InvoiceLineItem(BaseModel):
 
     item_name: str = Field(..., min_length=1)
     quantity: Decimal | None = None
+    mrp_paise: int | None = Field(default=None, ge=0)
     unit_price_paise: int | None = Field(default=None, ge=0)
     tax_paise: int | None = Field(default=None, ge=0)
     line_total_paise: int | None = Field(default=None, ge=0)
@@ -50,5 +51,9 @@ class ExtractedDocument(BaseModel):
     extraction_status: ExtractionStatus
     extraction_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     validation_errors: list[str] = Field(default_factory=list)
+    declared_subtotal_paise: int | None = Field(default=None, ge=0)
+    declared_discount_paise: int | None = Field(default=None, ge=0)
+    declared_tax_paise: int | None = Field(default=None, ge=0)
+    declared_grand_total_paise: int | None = Field(default=None, ge=0)
     transactions: list[BankTransactionRow] = Field(default_factory=list)
     line_items: list[InvoiceLineItem] = Field(default_factory=list)

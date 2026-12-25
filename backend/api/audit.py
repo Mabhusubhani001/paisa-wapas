@@ -13,9 +13,10 @@ from backend.privacy import (
     redact_derivative_document,
     require_external_processing_consent,
 )
-from backend.sarvam.adapters.protocols import DocTypeLiteral
+from backend.sarvam.adapters.protocols import UploadDocTypeLiteral
 from backend.sarvam.gateway import (
     build_and_store_audit_from_extracted,
+    build_extracted_preview,
     delete_audit_session,
     get_audit_session,
     run_document_audit,
@@ -27,7 +28,14 @@ from backend.schemas.telemetry import AdapterUsageRecord
 router = APIRouter(prefix="/api", tags=["audit"])
 
 DEMO_PACKS_DIR = Path(__file__).resolve().parent.parent / "data" / "demo_packs"
-SUPPORTED_DEMO_PACKS = frozenset({"bank_statement_synthetic"})
+SUPPORTED_DEMO_PACKS = frozenset(
+    {"bank_statement_synthetic", "pharmacy_bill_synthetic", "kirana_bill_synthetic"}
+)
+DEMO_PACK_NOTES = {
+    "bank_statement_synthetic": "100% synthetic Indian bank statement demo pack (contains zero real PII).",
+    "pharmacy_bill_synthetic": "100% synthetic Indian pharmacy bill demo pack (contains zero real PII).",
+    "kirana_bill_synthetic": "100% synthetic Indian kirana bill demo pack (contains zero real PII).",
+}
 
 
 class AuditEnvelopeResponse(BaseModel):
@@ -36,13 +44,14 @@ class AuditEnvelopeResponse(BaseModel):
     session: AuditSessionResponse
     telemetry: list[AdapterUsageRecord]
     redaction_note: str
+    extracted_preview: list[str] = []
 
 
 @router.post("/audit/document", response_model=AuditEnvelopeResponse)
 async def audit_uploaded_document(
     request: Request,
     file: UploadFile = File(...),
-    doc_type: DocTypeLiteral = Form("bank_statement"),
+    doc_type: UploadDocTypeLiteral = Form("auto"),
     consent_acknowledged: bool = Form(False),
     redact_pii: bool = Form(True),
     language: str = Form("en-IN"),
@@ -64,7 +73,7 @@ async def audit_uploaded_document(
     )
 
     adapter = request.app.state.doc_ai_adapter
-    session, telemetry = await run_document_audit(
+    session, telemetry, extracted_preview = await run_document_audit(
         derivative_bytes=redacted.derivative_bytes,
         mime_type=redacted.mime_type,
         doc_type=doc_type,
@@ -78,12 +87,13 @@ async def audit_uploaded_document(
         session=session,
         telemetry=telemetry,
         redaction_note=redacted.redaction_note,
+        extracted_preview=extracted_preview,
     )
 
 
 @router.post("/audit/demo/{pack_id}", response_model=AuditEnvelopeResponse)
 async def audit_synthetic_demo_pack(
-    pack_id: Literal["bank_statement_synthetic"] | str,
+    pack_id: Literal["bank_statement_synthetic", "pharmacy_bill_synthetic", "kirana_bill_synthetic"] | str,
 ) -> AuditEnvelopeResponse:
     """Run deterministic financial engine over a checked-in 100% synthetic demo pack."""
     if pack_id not in SUPPORTED_DEMO_PACKS:
@@ -115,7 +125,8 @@ async def audit_synthetic_demo_pack(
     return AuditEnvelopeResponse(
         session=session,
         telemetry=[],
-        redaction_note="100% synthetic Indian bank statement demo pack (contains zero real PII).",
+        redaction_note=DEMO_PACK_NOTES[pack_id],
+        extracted_preview=build_extracted_preview(extracted),
     )
 
 

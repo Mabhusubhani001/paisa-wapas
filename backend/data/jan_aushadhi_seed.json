@@ -1,0 +1,98 @@
+[
+  {
+    "active_ingredient": "Paracetamol",
+    "strength": "650mg",
+    "dosage_form": "tablet",
+    "formulation_type": "IR",
+    "pack_size": 15,
+    "pack_mrp_paise": 1500,
+    "unit_price_paise": 100,
+    "nppa_capped": 1,
+    "source_url": "https://www.janaushadhi.gov.in/product.aspx",
+    "last_verified_at": "2026-12-25"
+  },
+  {
+    "active_ingredient": "Paracetamol",
+    "strength": "500mg",
+    "dosage_form": "tablet",
+    "formulation_type": "IR",
+    "pack_size": 10,
+    "pack_mrp_paise": 900,
+    "unit_price_paise": 90,
+    "nppa_capped": 1,
+    "source_url": "https://www.janaushadhi.gov.in/product.aspx",
+    "last_verified_at": "2026-12-25"
+  },
+  {
+    "active_ingredient": "Metformin",
+    "strength": "500mg",
+    "dosage_form": "tablet",
+    "formulation_type": "IR",
+    "pack_size": 10,
+    "pack_mrp_paise": 300,
+    "unit_price_paise": 30,
+    "nppa_capped": 1,
+    "source_url": "https://www.janaushadhi.gov.in/product.aspx",
+    "last_verified_at": "2026-12-25"
+  },
+  {
+    "active_ingredient": "Atorvastatin",
+    "strength": "10mg",
+    "dosage_form": "tablet",
+    "formulation_type": "IR",
+    "pack_size": 10,
+    "pack_mrp_paise": 450,
+    "unit_price_paise": 45,
+    "nppa_capped": 1,
+    "source_url": "https://www.janaushadhi.gov.in/product.aspx",
+    "last_verified_at": "2026-12-25"
+  },
+  {
+    "active_ingredient": "Telmisartan",
+    "strength": "40mg",
+    "dosage_form": "tablet",
+    "formulation_type": "IR",
+    "pack_size": 10,
+    "pack_mrp_paise": 550,
+    "unit_price_paise": 55,
+    "nppa_capped": 1,
+    "source_url": "https://www.janaushadhi.gov.in/product.aspx",
+    "last_verified_at": "2026-12-25"
+  },
+  {
+    "active_ingredient": "Pantoprazole",
+    "strength": "40mg",
+    "dosage_form": "tablet",
+    "formulation_type": "EC",
+    "pack_size": 10,
+    "pack_mrp_paise": 380,
+    "unit_price_paise": 38,
+    "nppa_capped": 1,
+    "source_url": "https://www.janaushadhi.gov.in/product.aspx",
+    "last_verified_at": "2026-12-25"
+  },
+  {
+    "active_ingredient": "Amlodipine",
+    "strength": "5mg",
+    "dosage_form": "tablet",
+    "formulation_type": "IR",
+    "pack_size": 10,
+    "pack_mrp_paise": 300,
+    "unit_price_paise": 30,
+    "nppa_capped": 1,
+    "source_url": "https://www.janaushadhi.gov.in/product.aspx",
+    "last_verified_at": "2026-12-25"
+  },
+  {
+    "active_ingredient": "Azithromycin",
+    "strength": "500mg",
+    "dosage_form": "tablet",
+    "formulation_type": "IR",
+    "pack_size": 3,
+    "pack_mrp_paise": 1200,
+    "unit_price_paise": 400,
+    "nppa_capped": 1,
+    "source_url": "https://www.janaushadhi.gov.in/product.aspx",
+    "last_verified_at": "2026-12-25"
+  }
+]

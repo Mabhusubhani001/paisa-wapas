@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
 import {
   auditUploadedDocument,
   checkBackendReady,
@@ -9,6 +9,7 @@ import {
   formatPaiseINR,
   runSyntheticDemo,
   type AuditEnvelopeResponse,
+  type DemoPackId,
   type DocType,
   type HealthReadyResponse,
 } from "@/lib/api";
@@ -19,8 +20,10 @@ export function AuditWorkspace() {
   const [backendStatus, setBackendStatus] = useState<HealthReadyResponse | null>(null);
   const [envelope, setEnvelope] = useState<AuditEnvelopeResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [activeDemoPack, setActiveDemoPack] = useState<DemoPackId | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  const [showPreview, setShowPreview] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -32,17 +35,20 @@ export function AuditWorkspace() {
     };
   }, []);
 
-  async function handleRunDemo() {
+  async function handleRunDemo(packId: DemoPackId) {
     setIsLoading(true);
+    setActiveDemoPack(packId);
     setErrorMessage(null);
     setSessionNotice(null);
+    setShowPreview(false);
     try {
-      const result = await runSyntheticDemo("bank_statement_synthetic");
+      const result = await runSyntheticDemo(packId);
       setEnvelope(result);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "Failed to run sample demo.");
     } finally {
       setIsLoading(false);
+      setActiveDemoPack(null);
     }
   }
 
@@ -55,6 +61,7 @@ export function AuditWorkspace() {
     setIsLoading(true);
     setErrorMessage(null);
     setSessionNotice(null);
+    setShowPreview(false);
     try {
       const result = await auditUploadedDocument(params);
       setEnvelope(result);
@@ -83,6 +90,12 @@ export function AuditWorkspace() {
 
   const session = envelope?.session;
   const summary = session?.summary_metrics;
+  const billAndFeeTotalPaise = (session?.findings ?? [])
+    .filter((f) => f.category === "bill_overcharge" || f.category === "fee_review")
+    .reduce((acc, f) => acc + (f.deterministic_calc.one_time_observed_paise ?? 0), 0);
+  const pharmaDiffTotalPaise = (session?.findings ?? [])
+    .filter((f) => f.category === "pharma_comparison")
+    .reduce((acc, f) => acc + (f.deterministic_calc.one_time_observed_paise ?? 0), 0);
 
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
@@ -144,6 +157,7 @@ export function AuditWorkspace() {
 
         <ConsentUploadPanel
           isLoading={isLoading}
+          activeDemoPack={activeDemoPack}
           errorMessage={errorMessage}
           onRunDemo={handleRunDemo}
           onUploadFile={handleUploadFile}
@@ -177,6 +191,12 @@ export function AuditWorkspace() {
               </div>
               <div className="flex items-center gap-3">
                 <span>
+                  Type:{" "}
+                  <strong className="text-[#0F172A]">
+                    {session.doc_type.replaceAll("_", " ")}
+                  </strong>
+                </span>
+                <span>
                   Extraction:{" "}
                   <strong className="text-[#0F172A]">{session.extraction_status}</strong>
                 </span>
@@ -189,52 +209,98 @@ export function AuditWorkspace() {
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
-                <p className="text-xs font-medium text-[#64748B]">
-                  Observed Recurring / Cycle
-                </p>
-                <p className="mt-1 text-2xl font-semibold text-[#0F172A] tabular-nums">
-                  {formatPaiseINR(summary.recurring_cycle_total_paise)}
-                </p>
-                <p className="mt-1 text-xs text-[#64748B]">
-                  Across {summary.finding_count} detected patterns
-                </p>
-              </div>
+              {billAndFeeTotalPaise > 0 ||
+              (pharmaDiffTotalPaise === 0 &&
+                (session.doc_type === "kirana_bill" ||
+                  session.doc_type === "pharmacy_bill")) ? (
+                <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+                  <p className="text-xs font-medium text-[#64748B]">
+                    Observed Bill Overcharge
+                  </p>
+                  <p className="mt-1 text-2xl font-semibold text-[#0F172A] tabular-nums">
+                    {formatPaiseINR(billAndFeeTotalPaise)}
+                  </p>
+                  <p className="mt-1 text-xs text-[#64748B]">
+                    MRP, line-math, duplicate, or fee discrepancies
+                  </p>
+                </div>
+              ) : null}
 
-              <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
-                <p className="text-xs font-medium text-[#64748B]">
-                  Annualised Estimate
-                </p>
-                <p className="mt-1 text-2xl font-semibold text-[#0F172A] tabular-nums">
-                  {formatPaiseINR(summary.annualised_estimate_total_paise)}
-                </p>
-                <p className="mt-1 text-xs text-[#64748B]">
-                  Assumes current cycle cadence continues
-                </p>
-              </div>
+              {pharmaDiffTotalPaise > 0 || session.doc_type === "pharmacy_bill" ? (
+                <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+                  <p className="text-xs font-medium text-[#64748B]">
+                    Potential Unit-Price Diff
+                  </p>
+                  <p className="mt-1 text-2xl font-semibold text-[#0F172A] tabular-nums">
+                    {formatPaiseINR(pharmaDiffTotalPaise)}
+                  </p>
+                  <p className="mt-1 text-xs text-[#64748B]">
+                    Informational 6-attribute Jan Aushadhi comparison
+                  </p>
+                </div>
+              ) : null}
 
-              <div className="rounded-xl border border-[#99F6E4] bg-[#F0FDFA] p-4">
-                <p className="text-xs font-medium text-[#0F766E]">
-                  Illustrative 10-Yr SIP*
-                </p>
-                <p className="mt-1 text-2xl font-semibold text-[#0F766E] tabular-nums">
-                  {formatPaiseINR(summary.illustrative_sip_10yr_total_paise)}
-                </p>
-                <p className="mt-1 text-xs text-[#0F766E]">
-                  *12.00% p.a. illustrative assumption; not guaranteed
-                </p>
-              </div>
+              {summary.recurring_cycle_total_paise > 0 ||
+              session.doc_type === "bank_statement" ||
+              session.doc_type === "credit_card_bill" ? (
+                <>
+                  <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+                    <p className="text-xs font-medium text-[#64748B]">
+                      Observed Recurring / Cycle
+                    </p>
+                    <p className="mt-1 text-2xl font-semibold text-[#0F172A] tabular-nums">
+                      {formatPaiseINR(summary.recurring_cycle_total_paise)}
+                    </p>
+                    <p className="mt-1 text-xs text-[#64748B]">
+                      Across {summary.finding_count} surfaced items
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+                    <p className="text-xs font-medium text-[#64748B]">
+                      Annualised Estimate
+                    </p>
+                    <p className="mt-1 text-2xl font-semibold text-[#0F172A] tabular-nums">
+                      {formatPaiseINR(summary.annualised_estimate_total_paise)}
+                    </p>
+                    <p className="mt-1 text-xs text-[#64748B]">
+                      Assumes current cycle cadence continues
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-[#99F6E4] bg-[#F0FDFA] p-4">
+                    <p className="text-xs font-medium text-[#0F766E]">
+                      Illustrative 10-Yr SIP*
+                    </p>
+                    <p className="mt-1 text-2xl font-semibold text-[#0F766E] tabular-nums">
+                      {formatPaiseINR(summary.illustrative_sip_10yr_total_paise)}
+                    </p>
+                    <p className="mt-1 text-xs text-[#0F766E]">
+                      *12.00% p.a. illustrative assumption; not guaranteed
+                    </p>
+                  </div>
+                </>
+              ) : null}
             </div>
 
             {session.findings.length === 0 ? (
               <div className="rounded-xl border border-[#E2E8F0] bg-white p-6 text-center">
                 <p className="text-sm font-medium text-[#0F172A]">
-                  No recurring debit patterns detected in this extraction.
+                  {session.extraction_status === "failed"
+                    ? "Extraction failed — no findings could be verified."
+                    : session.doc_type === "bank_statement" ||
+                        session.doc_type === "credit_card_bill"
+                      ? "No recurring debit patterns or fee observations detected."
+                      : "No arithmetic discrepancies, MRP overcharges, or duplicate items detected."}
                 </p>
                 <p className="mt-1 text-xs text-[#64748B]">
                   {session.extraction_status === "failed"
-                    ? "Document extraction failed—no numbers were guessed. Try a clearer PDF or image."
-                    : "All parsed debits appeared to be one-off transactions."}
+                    ? "No numbers were guessed. Try a clearer PDF or upright photo."
+                    : session.doc_type === "pharmacy_bill"
+                      ? "Printed arithmetic matched, and no eligible Jan Aushadhi generic matches were found."
+                      : session.doc_type === "kirana_bill"
+                        ? "Extracted line items and printed totals matched within rounding tolerance."
+                        : "All parsed debits appeared to be one-off transactions."}
                 </p>
               </div>
             ) : (
@@ -244,6 +310,38 @@ export function AuditWorkspace() {
                 ))}
               </div>
             )}
+
+            {envelope?.extracted_preview?.length ? (
+              <div className="rounded-xl border border-[#E2E8F0] bg-white px-4 py-3">
+                <button
+                  type="button"
+                  onClick={() => setShowPreview((prev) => !prev)}
+                  aria-expanded={showPreview}
+                  className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-2 text-left text-sm font-medium text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                >
+                  <span>
+                    Extracted Rows Read ({envelope.extracted_preview.length})
+                  </span>
+                  {showPreview ? (
+                    <ChevronUp className="h-4 w-4 text-[#475569]" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-[#475569]" aria-hidden="true" />
+                  )}
+                </button>
+                {showPreview ? (
+                  <ul className="mt-2 space-y-1.5 border-t border-[#E2E8F0] pt-3">
+                    {envelope.extracted_preview.map((line, idx) => (
+                      <li
+                        key={`preview-${idx}`}
+                        className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 font-mono text-xs text-[#334155] break-words"
+                      >
+                        {line}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
 
             <footer className="rounded-lg border border-[#E2E8F0] bg-white px-4 py-3 text-xs text-[#64748B]">
               <div className="flex flex-wrap items-center justify-between gap-2">

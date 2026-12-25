@@ -7,10 +7,15 @@ import uuid
 import aiosqlite
 
 from backend.config import Settings
+from backend.db.catalog import load_jan_aushadhi_catalog, seed_jan_aushadhi_catalog
 from backend.db.sqlite import purge_expired_sessions
 from backend.engine.autopay_detector import detect_recurring_debits
-from backend.engine.money import sum_paise
-from backend.sarvam.adapters.protocols import DocTypeLiteral, DocumentAIProtocol
+from backend.engine.bill_auditor import audit_bill_arithmetic
+from backend.engine.fee_reviewer import review_statement_fees
+from backend.engine.money import paise_to_rupees_str, sum_paise
+from backend.engine.pharma_matcher import match_pharmacy_medicines
+from backend.privacy.redactor import sanitize_text_for_storage
+from backend.sarvam.adapters.protocols import DocumentAIProtocol, UploadDocTypeLiteral
 from backend.schemas.audit import (
     AuditFinding,
     AuditSessionResponse,
@@ -44,6 +49,30 @@ def compute_summary_metrics(findings: list[AuditFinding]) -> AuditSummaryMetrics
     )
 
 
+def build_extracted_preview(extracted: ExtractedDocument, *, limit: int = 25) -> list[str]:
+    """Return sanitized extracted row summaries for user verification in UI."""
+    preview: list[str] = []
+    for row in extracted.transactions[:limit]:
+        date_str = row.txn_date.isoformat() if row.txn_date else "undated"
+        preview.append(
+            sanitize_text_for_storage(
+                f"{date_str} · {row.description_redacted} · {row.direction.upper()} {paise_to_rupees_str(row.amount_paise)}"
+            )
+        )
+    for item in extracted.line_items[: max(0, limit - len(preview))]:
+        parts = [item.item_name]
+        if item.quantity is not None:
+            parts.append(f"Qty {item.quantity}")
+        if item.mrp_paise is not None:
+            parts.append(f"MRP {paise_to_rupees_str(item.mrp_paise)}")
+        if item.unit_price_paise is not None:
+            parts.append(f"Rate {paise_to_rupees_str(item.unit_price_paise)}")
+        if item.line_total_paise is not None:
+            parts.append(f"Total {paise_to_rupees_str(item.line_total_paise)}")
+        preview.append(sanitize_text_for_storage(" · ".join(parts)))
+    return preview
+
+
 async def persist_audit_session(
     *,
     db_path: str,
@@ -52,6 +81,11 @@ async def persist_audit_session(
 ) -> None:
     """Purge expired sessions and store sanitized session & telemetry records."""
     await purge_expired_sessions(db_path)
+    summary_payload = {
+        **session.summary_metrics.model_dump(mode="json"),
+        "_is_synthetic_demo": session.is_synthetic_demo,
+        "_redaction_check_status": session.redaction_check_status,
+    }
     async with aiosqlite.connect(db_path) as db:
         await db.execute("PRAGMA foreign_keys = ON;")
         await db.execute(
@@ -66,7 +100,7 @@ async def persist_audit_session(
                 session.doc_type,
                 session.rule_bundle_version,
                 session.extraction_status,
-                session.summary_metrics.model_dump_json(),
+                json.dumps(summary_payload),
                 json.dumps([f.model_dump(mode="json") for f in session.findings]),
                 session.created_at,
                 session.expires_at,
@@ -107,7 +141,17 @@ async def build_and_store_audit_from_extracted(
     settings: Settings,
 ) -> AuditSessionResponse:
     """Run deterministic audit rules on extracted data and persist sanitized session."""
-    findings = detect_recurring_debits(extracted)
+    findings: list[AuditFinding] = []
+    if extracted.doc_type in ("bank_statement", "credit_card_bill"):
+        findings.extend(detect_recurring_debits(extracted))
+        findings.extend(review_statement_fees(extracted))
+    else:
+        findings.extend(audit_bill_arithmetic(extracted))
+        if extracted.doc_type == "pharmacy_bill":
+            await seed_jan_aushadhi_catalog(settings.database_path)
+            catalog = await load_jan_aushadhi_catalog(settings.database_path)
+            findings.extend(match_pharmacy_medicines(extracted, catalog))
+
     summary = compute_summary_metrics(findings)
     now = datetime.now(timezone.utc)
     expires = now + timedelta(hours=settings.session_ttl_hours)
@@ -136,13 +180,13 @@ async def run_document_audit(
     *,
     derivative_bytes: bytes,
     mime_type: str,
-    doc_type: DocTypeLiteral,
+    doc_type: UploadDocTypeLiteral,
     page_count: int,
     language: str,
     redaction_check_status: RedactionCheckStatus,
     adapter: DocumentAIProtocol,
     settings: Settings,
-) -> tuple[AuditSessionResponse, list[AdapterUsageRecord]]:
+) -> tuple[AuditSessionResponse, list[AdapterUsageRecord], list[str]]:
     """Extract via Document AI adapter, run deterministic rules, and store sanitized session."""
     extracted, usage = await adapter.extract_document(
         derivative_bytes,
@@ -159,7 +203,7 @@ async def run_document_audit(
         is_synthetic_demo=False,
         settings=settings,
     )
-    return session, telemetry
+    return session, telemetry, build_extracted_preview(extracted)
 
 
 async def get_audit_session(db_path: str, session_id: str) -> AuditSessionResponse | None:
@@ -177,15 +221,16 @@ async def get_audit_session(db_path: str, session_id: str) -> AuditSessionRespon
             row = await cursor.fetchone()
     if row is None:
         return None
+    summary_raw = json.loads(row[4])
     findings_raw = json.loads(row[5])
     return AuditSessionResponse(
         session_id=row[0],
         doc_type=row[1],
-        is_synthetic_demo=False,
-        redaction_check_status="passed_automated_check",
+        is_synthetic_demo=bool(summary_raw.get("_is_synthetic_demo", False)),
+        redaction_check_status=summary_raw.get("_redaction_check_status", "passed_automated_check"),
         rule_bundle_version=row[2],
         extraction_status=row[3],
-        summary_metrics=AuditSummaryMetrics.model_validate_json(row[4]),
+        summary_metrics=AuditSummaryMetrics.model_validate(summary_raw),
         findings=[AuditFinding.model_validate(item) for item in findings_raw],
         created_at=row[6],
         expires_at=row[7],

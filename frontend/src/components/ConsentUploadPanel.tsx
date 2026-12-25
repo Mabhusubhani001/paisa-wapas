@@ -1,13 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { FileUp, Lock, Play, ShieldCheck } from "lucide-react";
-import type { DocType } from "@/lib/api";
+import { FileUp, Landmark, Lock, Pill, Receipt, ShieldCheck } from "lucide-react";
+import type { DemoPackId, DocType } from "@/lib/api";
 
 interface ConsentUploadPanelProps {
   isLoading: boolean;
+  activeDemoPack: DemoPackId | null;
   errorMessage: string | null;
-  onRunDemo: () => Promise<void>;
+  onRunDemo: (packId: DemoPackId) => Promise<void>;
   onUploadFile: (params: {
     file: File;
     docType: DocType;
@@ -16,15 +17,22 @@ interface ConsentUploadPanelProps {
   }) => Promise<void>;
 }
 
+const DEMO_PACKS: { id: DemoPackId; label: string; Icon: typeof Landmark }[] = [
+  { id: "bank_statement_synthetic", label: "Bank Statement", Icon: Landmark },
+  { id: "pharmacy_bill_synthetic", label: "Pharmacy Bill", Icon: Pill },
+  { id: "kirana_bill_synthetic", label: "Kirana Bill", Icon: Receipt },
+];
+
 export function ConsentUploadPanel({
   isLoading,
+  activeDemoPack,
   errorMessage,
   onRunDemo,
   onUploadFile,
 }: ConsentUploadPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [docType, setDocType] = useState<DocType>("bank_statement");
+  const [docType, setDocType] = useState<DocType>("auto");
   const [consentAcknowledged, setConsentAcknowledged] = useState(false);
   const [redactPii, setRedactPii] = useState(true);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -59,7 +67,7 @@ export function ConsentUploadPanel({
       aria-labelledby="audit-input-heading"
       className="rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6"
     >
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="space-y-3">
         <div className="min-w-0">
           <h2
             id="audit-input-heading"
@@ -68,20 +76,28 @@ export function ConsentUploadPanel({
             Check a Statement or Bill
           </h2>
           <p className="mt-1 text-sm text-[#475569]">
-            Try the synthetic Indian household statement in one tap, or upload your
-            own redacted file (max 10&nbsp;MB, up to 10&nbsp;pages).
+            Try any synthetic Indian sample in one tap, or upload your own redacted
+            file (max 10&nbsp;MB, up to 10&nbsp;pages).
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onRunDemo}
-          disabled={isLoading}
-          className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0D625B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          <Play className="h-4 w-4" aria-hidden="true" />
-          <span>{isLoading ? "Running…" : "Try Sample Statement"}</span>
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {DEMO_PACKS.map(({ id, label, Icon }) => {
+            const runningThis = isLoading && activeDemoPack === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onRunDemo(id)}
+                disabled={isLoading}
+                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0D625B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                <span>{runningThis ? "Running…" : `Try ${label}`}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <hr className="my-5 border-[#E2E8F0]" />
@@ -93,7 +109,7 @@ export function ConsentUploadPanel({
               htmlFor="doc-type-select"
               className="block text-sm font-medium text-[#0F172A]"
             >
-              Document Type
+              Document Type (Auto-detected)
             </label>
             <select
               id="doc-type-select"
@@ -102,6 +118,7 @@ export function ConsentUploadPanel({
               onChange={(e) => setDocType(e.target.value as DocType)}
               className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
             >
+              <option value="auto">Auto-detect (Recommended)</option>
               <option value="bank_statement">Bank / UPI Statement</option>
               <option value="credit_card_bill">Credit Card Bill</option>
               <option value="pharmacy_bill">Pharmacy Bill</option>

@@ -5,7 +5,13 @@ export type RedactionCheckStatus =
   | "residual_pattern_detected"
   | "redaction_disabled";
 
+export type DemoPackId =
+  | "bank_statement_synthetic"
+  | "pharmacy_bill_synthetic"
+  | "kirana_bill_synthetic";
+
 export type DocType =
+  | "auto"
   | "bank_statement"
   | "credit_card_bill"
   | "pharmacy_bill"
@@ -87,6 +93,7 @@ export interface AuditEnvelopeResponse {
   session: AuditSessionResponse;
   telemetry: AdapterUsageRecord[];
   redaction_note: string;
+  extracted_preview: string[];
 }
 
 export interface HealthReadyResponse {
@@ -133,7 +140,7 @@ export async function checkBackendReady(): Promise<HealthReadyResponse | null> {
 }
 
 export async function runSyntheticDemo(
-  packId = "bank_statement_synthetic"
+  packId: DemoPackId = "bank_statement_synthetic"
 ): Promise<AuditEnvelopeResponse> {
   const res = await fetch(`${API_BASE}/api/audit/demo/${encodeURIComponent(packId)}`, {
     method: "POST",
