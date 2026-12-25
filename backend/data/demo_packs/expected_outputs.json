@@ -1,0 +1,187 @@
+{
+  "doc_type": "bank_statement",
+  "extraction_status": "validated",
+  "summary_metrics": {
+    "one_time_observed_total_paise": 0,
+    "recurring_cycle_total_paise": 191800,
+    "annualised_estimate_total_paise": 1261600,
+    "illustrative_sip_10yr_total_paise": 24184658,
+    "finding_count": 3
+  },
+  "findings": [
+    {
+      "finding_id": "autopay-quarterly-0e05b06c22",
+      "category": "upi_autopay",
+      "title": "Recurring quarterly debit: Google One",
+      "verification_status": "probable",
+      "observed_evidence": [
+        {
+          "page_no": 1,
+          "row_index": 3,
+          "raw_text_redacted": "2026-09-25 | AUTOPAY/GOOGLE ONE/551100@hdfcbank | DR Rs 1,300.00"
+        },
+        {
+          "page_no": 1,
+          "row_index": 10,
+          "raw_text_redacted": "2026-12-24 | AUTOPAY/GOOGLE ONE/662211@hdfcbank | DR Rs 1,300.00"
+        }
+      ],
+      "extraction_status": "validated",
+      "deterministic_calc": {
+        "rule_id": "recurring_debit_cadence",
+        "rule_version": "recurrence_v1.0",
+        "inputs": {
+          "normalized_merchant": "google one",
+          "occurrence_count": 2,
+          "day_gaps": [
+            90
+          ],
+          "median_gap_days": 90,
+          "cadence": "quarterly",
+          "cycle_amount_paise": 130000,
+          "cycles_per_year": 4,
+          "monthly_equivalent_paise": 43333
+        },
+        "one_time_observed_paise": null,
+        "recurring_cycle_paise": 130000,
+        "annualised_estimate_paise": 520000,
+        "illustrative_sip_10yr_paise": 9968267,
+        "sip_assumption_note": "Illustrative assumption at 12.00% p.a. CAGR over 10 years (monthly_end_of_period); not a guaranteed return.",
+        "explanation": "Observed 2 quarterly debits to 'Google One' (median gap 90 days, latest \u20b91,300.00/cycle, annualised estimate \u20b95,200.00/yr)."
+      },
+      "prism_triage": null,
+      "guidance_draft": null,
+      "regulatory_basis": {
+        "source_key": null,
+        "verification_status": "not_applicable",
+        "summary": "Recurring statement rows alone do not establish mandate status or pre-debit notice compliance.",
+        "effective_date": null
+      },
+      "assumptions_and_limitations": [
+        "Statement-derived recurrence pattern only; does not prove whether a mandate is unauthorized or forgotten.",
+        "Annualised estimate assumes the latest observed debit continues unchanged for 12 months.",
+        "Illustrative assumption at 12.00% p.a. CAGR over 10 years (monthly_end_of_period); not a guaranteed return."
+      ]
+    },
+    {
+      "finding_id": "autopay-monthly-4fbfa5fe47",
+      "category": "upi_autopay",
+      "title": "Recurring monthly debit: Netflix Com",
+      "verification_status": "probable",
+      "observed_evidence": [
+        {
+          "page_no": 1,
+          "row_index": 0,
+          "raw_text_redacted": "2026-09-02 | UPI/NETFLIX.COM/881122@okicici | DR Rs 499.00"
+        },
+        {
+          "page_no": 1,
+          "row_index": 5,
+          "raw_text_redacted": "2026-10-02 | AUTOPAY/NETFLIX COM/992233@ybl | DR Rs 499.00"
+        },
+        {
+          "page_no": 1,
+          "row_index": 8,
+          "raw_text_redacted": "2026-11-02 | UPI/NETFLIX COM/104455@hdfcbank | DR Rs 499.00"
+        }
+      ],
+      "extraction_status": "validated",
+      "deterministic_calc": {
+        "rule_id": "recurring_debit_cadence",
+        "rule_version": "recurrence_v1.0",
+        "inputs": {
+          "normalized_merchant": "netflix com",
+          "occurrence_count": 3,
+          "day_gaps": [
+            30,
+            31
+          ],
+          "median_gap_days": 30,
+          "cadence": "monthly",
+          "cycle_amount_paise": 49900,
+          "cycles_per_year": 12,
+          "monthly_equivalent_paise": 49900
+        },
+        "one_time_observed_paise": null,
+        "recurring_cycle_paise": 49900,
+        "annualised_estimate_paise": 598800,
+        "illustrative_sip_10yr_paise": 11478931,
+        "sip_assumption_note": "Illustrative assumption at 12.00% p.a. CAGR over 10 years (monthly_end_of_period); not a guaranteed return.",
+        "explanation": "Observed 3 monthly debits to 'Netflix Com' (median gap 30 days, latest \u20b9499.00/cycle, annualised estimate \u20b95,988.00/yr)."
+      },
+      "prism_triage": null,
+      "guidance_draft": null,
+      "regulatory_basis": {
+        "source_key": null,
+        "verification_status": "not_applicable",
+        "summary": "Recurring statement rows alone do not establish mandate status or pre-debit notice compliance.",
+        "effective_date": null
+      },
+      "assumptions_and_limitations": [
+        "Statement-derived recurrence pattern only; does not prove whether a mandate is unauthorized or forgotten.",
+        "Annualised estimate assumes the latest observed debit continues unchanged for 12 months.",
+        "Illustrative assumption at 12.00% p.a. CAGR over 10 years (monthly_end_of_period); not a guaranteed return."
+      ]
+    },
+    {
+      "finding_id": "autopay-monthly-181d1283c7",
+      "category": "upi_autopay",
+      "title": "Recurring monthly debit: Spotify India",
+      "verification_status": "probable",
+      "observed_evidence": [
+        {
+          "page_no": 1,
+          "row_index": 2,
+          "raw_text_redacted": "2026-09-15 | UPI/SPOTIFY INDIA/773311@ybl | DR Rs 119.00"
+        },
+        {
+          "page_no": 1,
+          "row_index": 6,
+          "raw_text_redacted": "2026-10-15 | UPI/SPOTIFY INDIA/884422@okicici | DR Rs 119.00"
+        },
+        {
+          "page_no": 1,
+          "row_index": 9,
+          "raw_text_redacted": "2026-11-16 | UPI/SPOTIFY INDIA/995533@ybl | DR Rs 119.00"
+        }
+      ],
+      "extraction_status": "validated",
+      "deterministic_calc": {
+        "rule_id": "recurring_debit_cadence",
+        "rule_version": "recurrence_v1.0",
+        "inputs": {
+          "normalized_merchant": "spotify india",
+          "occurrence_count": 3,
+          "day_gaps": [
+            30,
+            32
+          ],
+          "median_gap_days": 31,
+          "cadence": "monthly",
+          "cycle_amount_paise": 11900,
+          "cycles_per_year": 12,
+          "monthly_equivalent_paise": 11900
+        },
+        "one_time_observed_paise": null,
+        "recurring_cycle_paise": 11900,
+        "annualised_estimate_paise": 142800,
+        "illustrative_sip_10yr_paise": 2737460,
+        "sip_assumption_note": "Illustrative assumption at 12.00% p.a. CAGR over 10 years (monthly_end_of_period); not a guaranteed return.",
+        "explanation": "Observed 3 monthly debits to 'Spotify India' (median gap 31 days, latest \u20b9119.00/cycle, annualised estimate \u20b91,428.00/yr)."
+      },
+      "prism_triage": null,
+      "guidance_draft": null,
+      "regulatory_basis": {
+        "source_key": null,
+        "verification_status": "not_applicable",
+        "summary": "Recurring statement rows alone do not establish mandate status or pre-debit notice compliance.",
+        "effective_date": null
+      },
+      "assumptions_and_limitations": [
+        "Statement-derived recurrence pattern only; does not prove whether a mandate is unauthorized or forgotten.",
+        "Annualised estimate assumes the latest observed debit continues unchanged for 12 months.",
+        "Illustrative assumption at 12.00% p.a. CAGR over 10 years (monthly_end_of_period); not a guaranteed return."
+      ]
+    }
+  ]
+}

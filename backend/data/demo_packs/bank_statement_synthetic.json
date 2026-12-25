@@ -1,0 +1,98 @@
+{
+  "doc_type": "bank_statement",
+  "language_detected": "en-IN",
+  "extraction_status": "validated",
+  "extraction_confidence": 0.99,
+  "validation_errors": [],
+  "transactions": [
+    {
+      "txn_date": "2026-09-02",
+      "description_redacted": "UPI/NETFLIX.COM/881122@okicici",
+      "amount_paise": 49900,
+      "direction": "debit",
+      "payment_channel": "UPI",
+      "provenance": { "page_no": 1, "row_index": 0, "raw_text_redacted": "2026-09-02 | UPI/NETFLIX.COM/881122@okicici | DR Rs 499.00" }
+    },
+    {
+      "txn_date": "2026-09-12",
+      "description_redacted": "UPI/SWIGGY/442211@okaxis",
+      "amount_paise": 38500,
+      "direction": "debit",
+      "payment_channel": "UPI",
+      "provenance": { "page_no": 1, "row_index": 1, "raw_text_redacted": "2026-09-12 | UPI/SWIGGY/442211@okaxis | DR Rs 385.00" }
+    },
+    {
+      "txn_date": "2026-09-15",
+      "description_redacted": "UPI/SPOTIFY INDIA/773311@ybl",
+      "amount_paise": 11900,
+      "direction": "debit",
+      "payment_channel": "UPI",
+      "provenance": { "page_no": 1, "row_index": 2, "raw_text_redacted": "2026-09-15 | UPI/SPOTIFY INDIA/773311@ybl | DR Rs 119.00" }
+    },
+    {
+      "txn_date": "2026-09-25",
+      "description_redacted": "AUTOPAY/GOOGLE ONE/551100@hdfcbank",
+      "amount_paise": 130000,
+      "direction": "debit",
+      "payment_channel": "UPI_AUTOPAY",
+      "provenance": { "page_no": 1, "row_index": 3, "raw_text_redacted": "2026-09-25 | AUTOPAY/GOOGLE ONE/551100@hdfcbank | DR Rs 1,300.00" }
+    },
+    {
+      "txn_date": "2026-10-01",
+      "description_redacted": "NEFT/SALARY CREDIT DEMO CORP",
+      "amount_paise": 6500000,
+      "direction": "credit",
+      "payment_channel": "NEFT",
+      "provenance": { "page_no": 1, "row_index": 4, "raw_text_redacted": "2026-10-01 | NEFT/SALARY CREDIT DEMO CORP | CR Rs 65,000.00" }
+    },
+    {
+      "txn_date": "2026-10-02",
+      "description_redacted": "AUTOPAY/NETFLIX COM/992233@ybl",
+      "amount_paise": 49900,
+      "direction": "debit",
+      "payment_channel": "UPI_AUTOPAY",
+      "provenance": { "page_no": 1, "row_index": 5, "raw_text_redacted": "2026-10-02 | AUTOPAY/NETFLIX COM/992233@ybl | DR Rs 499.00" }
+    },
+    {
+      "txn_date": "2026-10-15",
+      "description_redacted": "UPI/SPOTIFY INDIA/884422@okicici",
+      "amount_paise": 11900,
+      "direction": "debit",
+      "payment_channel": "UPI",
+      "provenance": { "page_no": 1, "row_index": 6, "raw_text_redacted": "2026-10-15 | UPI/SPOTIFY INDIA/884422@okicici | DR Rs 119.00" }
+    },
+    {
+      "txn_date": "2026-10-20",
+      "description_redacted": "UPI/BIGBASKET/661122@paytm",
+      "amount_paise": 142000,
+      "direction": "debit",
+      "payment_channel": "UPI",
+      "provenance": { "page_no": 1, "row_index": 7, "raw_text_redacted": "2026-10-20 | UPI/BIGBASKET/661122@paytm | DR Rs 1,420.00" }
+    },
+    {
+      "txn_date": "2026-11-02",
+      "description_redacted": "UPI/NETFLIX COM/104455@hdfcbank",
+      "amount_paise": 49900,
+      "direction": "debit",
+      "payment_channel": "UPI",
+      "provenance": { "page_no": 1, "row_index": 8, "raw_text_redacted": "2026-11-02 | UPI/NETFLIX COM/104455@hdfcbank | DR Rs 499.00" }
+    },
+    {
+      "txn_date": "2026-11-16",
+      "description_redacted": "UPI/SPOTIFY INDIA/995533@ybl",
+      "amount_paise": 11900,
+      "direction": "debit",
+      "payment_channel": "UPI",
+      "provenance": { "page_no": 1, "row_index": 9, "raw_text_redacted": "2026-11-16 | UPI/SPOTIFY INDIA/995533@ybl | DR Rs 119.00" }
+    },
+    {
+      "txn_date": "2026-12-24",
+      "description_redacted": "AUTOPAY/GOOGLE ONE/662211@hdfcbank",
+      "amount_paise": 130000,
+      "direction": "debit",
+      "payment_channel": "UPI_AUTOPAY",
+      "provenance": { "page_no": 1, "row_index": 10, "raw_text_redacted": "2026-12-24 | AUTOPAY/GOOGLE ONE/662211@hdfcbank | DR Rs 1,300.00" }
+    }
+  ],
+  "line_items": []
+}

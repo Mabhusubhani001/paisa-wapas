@@ -12,8 +12,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from backend.api.audit import router as audit_router
+from backend.api.rate_limit import SlidingWindowRateLimiter
 from backend.config import get_settings
 from backend.db.sqlite import check_db_ready, init_db, purge_expired_sessions
+from backend.sarvam.adapters.doc_ai_adapter import SarvamDocumentAIAdapter
 
 logger = logging.getLogger("paisawapas")
 
@@ -48,6 +51,14 @@ def create_app() -> FastAPI:
         title="PaisaWapas API",
         version="0.1.0",
         lifespan=lifespan,
+    )
+    app.state.doc_ai_adapter = SarvamDocumentAIAdapter(
+        api_key=settings.sarvam_api_key,
+        pricing_table_version=settings.pricing_table_version,
+    )
+    app.state.rate_limiter = SlidingWindowRateLimiter(
+        max_requests=settings.rate_limit_per_minute,
+        window_seconds=60,
     )
 
     app.add_middleware(
@@ -124,6 +135,7 @@ def create_app() -> FastAPI:
         }
         return JSONResponse(status_code=200 if db_ok else 503, content=payload)
 
+    app.include_router(audit_router)
     return app
 
 

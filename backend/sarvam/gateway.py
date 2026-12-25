@@ -1,0 +1,204 @@
+"""Audit orchestration, telemetry logging, and sanitized SQLite session store."""
+
+from datetime import datetime, timedelta, timezone
+import json
+import uuid
+
+import aiosqlite
+
+from backend.config import Settings
+from backend.db.sqlite import purge_expired_sessions
+from backend.engine.autopay_detector import detect_recurring_debits
+from backend.engine.money import sum_paise
+from backend.sarvam.adapters.protocols import DocTypeLiteral, DocumentAIProtocol
+from backend.schemas.audit import (
+    AuditFinding,
+    AuditSessionResponse,
+    AuditSummaryMetrics,
+)
+from backend.schemas.common import RedactionCheckStatus
+from backend.schemas.extraction import ExtractedDocument
+from backend.schemas.telemetry import AdapterUsageRecord
+
+
+def compute_summary_metrics(findings: list[AuditFinding]) -> AuditSummaryMetrics:
+    """Aggregate finding totals separately without mixing monetary types."""
+    one_time = sum_paise(
+        f.deterministic_calc.one_time_observed_paise or 0 for f in findings
+    )
+    recurring = sum_paise(
+        f.deterministic_calc.recurring_cycle_paise or 0 for f in findings
+    )
+    annualised = sum_paise(
+        f.deterministic_calc.annualised_estimate_paise or 0 for f in findings
+    )
+    sip_total = sum_paise(
+        f.deterministic_calc.illustrative_sip_10yr_paise or 0 for f in findings
+    )
+    return AuditSummaryMetrics(
+        one_time_observed_total_paise=one_time,
+        recurring_cycle_total_paise=recurring,
+        annualised_estimate_total_paise=annualised,
+        illustrative_sip_10yr_total_paise=sip_total,
+        finding_count=len(findings),
+    )
+
+
+async def persist_audit_session(
+    *,
+    db_path: str,
+    session: AuditSessionResponse,
+    telemetry_records: list[AdapterUsageRecord],
+) -> None:
+    """Purge expired sessions and store sanitized session & telemetry records."""
+    await purge_expired_sessions(db_path)
+    async with aiosqlite.connect(db_path) as db:
+        await db.execute("PRAGMA foreign_keys = ON;")
+        await db.execute(
+            """
+            INSERT INTO audit_sessions (
+                session_id, doc_type, rule_bundle_version, extraction_status,
+                summary_metrics_json, findings_json, created_at, expires_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                session.session_id,
+                session.doc_type,
+                session.rule_bundle_version,
+                session.extraction_status,
+                session.summary_metrics.model_dump_json(),
+                json.dumps([f.model_dump(mode="json") for f in session.findings]),
+                session.created_at,
+                session.expires_at,
+            ),
+        )
+        for rec in telemetry_records:
+            await db.execute(
+                """
+                INSERT INTO telemetry_logs (
+                    session_id, sarvam_product, model_name, latency_ms,
+                    usage_source, input_units, output_units,
+                    estimated_cost_paise, status, error_code, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    session.session_id,
+                    rec.sarvam_product,
+                    rec.model_name,
+                    rec.latency_ms,
+                    rec.usage_source,
+                    rec.input_units,
+                    rec.output_units,
+                    rec.estimated_cost_paise,
+                    rec.status,
+                    rec.error_code,
+                    session.created_at,
+                ),
+            )
+        await db.commit()
+
+
+async def build_and_store_audit_from_extracted(
+    *,
+    extracted: ExtractedDocument,
+    telemetry_records: list[AdapterUsageRecord],
+    redaction_check_status: RedactionCheckStatus,
+    is_synthetic_demo: bool,
+    settings: Settings,
+) -> AuditSessionResponse:
+    """Run deterministic audit rules on extracted data and persist sanitized session."""
+    findings = detect_recurring_debits(extracted)
+    summary = compute_summary_metrics(findings)
+    now = datetime.now(timezone.utc)
+    expires = now + timedelta(hours=settings.session_ttl_hours)
+
+    session = AuditSessionResponse(
+        session_id=str(uuid.uuid4()),
+        doc_type=extracted.doc_type,
+        is_synthetic_demo=is_synthetic_demo,
+        redaction_check_status=redaction_check_status,
+        rule_bundle_version=settings.rule_bundle_version,
+        extraction_status=extracted.extraction_status,
+        summary_metrics=summary,
+        findings=findings,
+        created_at=now.isoformat(),
+        expires_at=expires.isoformat(),
+    )
+    await persist_audit_session(
+        db_path=settings.database_path,
+        session=session,
+        telemetry_records=telemetry_records,
+    )
+    return session
+
+
+async def run_document_audit(
+    *,
+    derivative_bytes: bytes,
+    mime_type: str,
+    doc_type: DocTypeLiteral,
+    page_count: int,
+    language: str,
+    redaction_check_status: RedactionCheckStatus,
+    adapter: DocumentAIProtocol,
+    settings: Settings,
+) -> tuple[AuditSessionResponse, list[AdapterUsageRecord]]:
+    """Extract via Document AI adapter, run deterministic rules, and store sanitized session."""
+    extracted, usage = await adapter.extract_document(
+        derivative_bytes,
+        mime_type=mime_type,
+        doc_type=doc_type,
+        page_count=page_count,
+        language=language,
+    )
+    telemetry = [usage]
+    session = await build_and_store_audit_from_extracted(
+        extracted=extracted,
+        telemetry_records=telemetry,
+        redaction_check_status=redaction_check_status,
+        is_synthetic_demo=False,
+        settings=settings,
+    )
+    return session, telemetry
+
+
+async def get_audit_session(db_path: str, session_id: str) -> AuditSessionResponse | None:
+    """Fetch a non-expired sanitized audit session from SQLite."""
+    await purge_expired_sessions(db_path)
+    async with aiosqlite.connect(db_path) as db:
+        async with db.execute(
+            """
+            SELECT session_id, doc_type, rule_bundle_version, extraction_status,
+                   summary_metrics_json, findings_json, created_at, expires_at
+            FROM audit_sessions WHERE session_id = ?
+            """,
+            (session_id,),
+        ) as cursor:
+            row = await cursor.fetchone()
+    if row is None:
+        return None
+    findings_raw = json.loads(row[5])
+    return AuditSessionResponse(
+        session_id=row[0],
+        doc_type=row[1],
+        is_synthetic_demo=False,
+        redaction_check_status="passed_automated_check",
+        rule_bundle_version=row[2],
+        extraction_status=row[3],
+        summary_metrics=AuditSummaryMetrics.model_validate_json(row[4]),
+        findings=[AuditFinding.model_validate(item) for item in findings_raw],
+        created_at=row[6],
+        expires_at=row[7],
+    )
+
+
+async def delete_audit_session(db_path: str, session_id: str) -> bool:
+    """Delete a user session from SQLite immediately."""
+    async with aiosqlite.connect(db_path) as db:
+        await db.execute("PRAGMA foreign_keys = ON;")
+        cursor = await db.execute(
+            "DELETE FROM audit_sessions WHERE session_id = ?",
+            (session_id,),
+        )
+        await db.commit()
+        return cursor.rowcount > 0
