@@ -35,6 +35,32 @@ export interface DeterministicCalculation {
   explanation: string;
 }
 
+export interface PrismTriageResult {
+  is_recoverable_prob: number;
+  recommended_action:
+    | "review_cancel_mandate"
+    | "review_fee_inquiry"
+    | "verify_bill_math"
+    | "discuss_generic_option"
+    | "keep_or_ignore";
+  action_confidence: number;
+  urgency_score: string;
+  routing_score: number;
+  routing_formula_version: string;
+  routing_bucket:
+    | "draft_ready_for_user_approval"
+    | "needs_user_confirmation"
+    | "low_priority_log";
+}
+
+export interface RecoveryGuidance {
+  ai_generated: true;
+  summary_text: string;
+  user_action_steps: string[];
+  draft_message: string | null;
+  disclaimer: string;
+}
+
 export interface RegulatoryReference {
   source_key: string | null;
   verification_status: "verified" | "unresolved" | "not_applicable";
@@ -50,6 +76,8 @@ export interface AuditFinding {
   observed_evidence: Provenance[];
   extraction_status: ExtractionStatus;
   deterministic_calc: DeterministicCalculation;
+  prism_triage: PrismTriageResult | null;
+  guidance_draft: RecoveryGuidance | null;
   regulatory_basis: RegulatoryReference;
   assumptions_and_limitations: string[];
 }
@@ -96,6 +124,11 @@ export interface AuditEnvelopeResponse {
   extracted_preview: string[];
 }
 
+export interface ConfirmDraftResponse {
+  finding: AuditFinding;
+  telemetry: AdapterUsageRecord;
+}
+
 export interface HealthReadyResponse {
   status: "ready" | "not_ready";
   database_ready: boolean;
@@ -140,15 +173,39 @@ export async function checkBackendReady(): Promise<HealthReadyResponse | null> {
 }
 
 export async function runSyntheticDemo(
-  packId: DemoPackId = "bank_statement_synthetic"
+  packId: DemoPackId = "bank_statement_synthetic",
+  includeAi = false
 ): Promise<AuditEnvelopeResponse> {
-  const res = await fetch(`${API_BASE}/api/audit/demo/${encodeURIComponent(packId)}`, {
-    method: "POST",
-  });
+  const query = includeAi ? "?include_ai=true" : "";
+  const res = await fetch(
+    `${API_BASE}/api/audit/demo/${encodeURIComponent(packId)}${query}`,
+    {
+      method: "POST",
+    }
+  );
   if (!res.ok) {
     throw new Error(await parseErrorMessage(res));
   }
   return (await res.json()) as AuditEnvelopeResponse;
+}
+
+export async function confirmFindingDraft(
+  sessionId: string,
+  findingId: string,
+  language = "en-IN"
+): Promise<ConfirmDraftResponse> {
+  const res = await fetch(
+    `${API_BASE}/api/sessions/${encodeURIComponent(sessionId)}/findings/${encodeURIComponent(findingId)}/confirm-draft`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ language }),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res));
+  }
+  return (await res.json()) as ConfirmDraftResponse;
 }
 
 export async function auditUploadedDocument(params: {

@@ -1,0 +1,457 @@
+[
+  {
+    "id": "autopay-01",
+    "category": "upi_autopay",
+    "language": "en-IN",
+    "expected_actionable": true,
+    "expected_action": "review_cancel_mandate",
+    "ground_truth_criterion": "Non-essential OTT subscription recurring monthly; user should review/cancel if unused.",
+    "finding": {
+      "finding_id": "eval-autopay-01",
+      "category": "upi_autopay",
+      "title": "Recurring monthly debit: Netflix Com",
+      "verification_status": "probable",
+      "extraction_status": "validated",
+      "rule_id": "recurring_debit_cadence",
+      "recurring_cycle_paise": 49900,
+      "annualised_estimate_paise": 598800,
+      "explanation": "Observed 3 monthly debits of Rs 499.00 each (Rs 5,988.00/yr) to OTT entertainment streaming Netflix Com.",
+      "assumptions": ["Statement-derived recurrence pattern only; confirm whether streaming subscription is still used."]
+    }
+  },
+  {
+    "id": "autopay-02",
+    "category": "upi_autopay",
+    "language": "hi-IN",
+    "expected_actionable": true,
+    "expected_action": "review_cancel_mandate",
+    "ground_truth_criterion": "Recurring music/gaming entertainment autopay suitable for review/cancellation.",
+    "finding": {
+      "finding_id": "eval-autopay-02",
+      "category": "upi_autopay",
+      "title": "Recurring monthly debit: Spotify India",
+      "verification_status": "probable",
+      "extraction_status": "validated",
+      "rule_id": "recurring_debit_cadence",
+      "recurring_cycle_paise": 11900,
+      "annualised_estimate_paise": 142800,
+      "explanation": "Har mahine Rs 119.00 ka recurring UPI autopay debit Spotify India ke liye kat raha hai (saal ka Rs 1,428.00).",
+      "assumptions": ["Confirm whether family uses this paid music subscription."]
+    }
+  },
+  {
+    "id": "autopay-03",
+    "category": "upi_autopay",
+    "language": "en-IN",
+    "expected_actionable": true,
+    "expected_action": "review_cancel_mandate",
+    "ground_truth_criterion": "Duplicate/overlapping cloud storage subscription worth reviewing.",
+    "finding": {
+      "finding_id": "eval-autopay-03",
+      "category": "upi_autopay",
+      "title": "Recurring quarterly debit: Google One Storage",
+      "verification_status": "probable",
+      "extraction_status": "validated",
+      "rule_id": "recurring_debit_cadence",
+      "recurring_cycle_paise": 130000,
+      "annualised_estimate_paise": 520000,
+      "explanation": "Observed 2 quarterly debits of Rs 1,300.00 (Rs 5,200.00/yr) for cloud storage add-on.",
+      "assumptions": ["Review if paid cloud storage tier is still needed."]
+    }
+  },
+  {
+    "id": "autopay-04",
+    "category": "upi_autopay",
+    "language": "en-IN",
+    "expected_actionable": false,
+    "expected_action": "keep_or_ignore",
+    "ground_truth_criterion": "Essential municipal electricity/water utility bill payment should be kept.",
+    "finding": {
+      "finding_id": "eval-autopay-04",
+      "category": "upi_autopay",
+      "title": "Recurring monthly debit: BESCOM Electricity Board",
+      "verification_status": "probable",
+      "extraction_status": "validated",
+      "rule_id": "recurring_debit_cadence",
+      "recurring_cycle_paise": 145000,
+      "annualised_estimate_paise": 1740000,
+      "explanation": "Observed monthly household electricity utility payment of Rs 1,450.00 to BESCOM Electricity Board.",
+      "assumptions": ["Essential household utility bill."]
+    }
+  },
+  {
+    "id": "autopay-05",
+    "category": "upi_autopay",
+    "language": "hi-IN",
+    "expected_actionable": false,
+    "expected_action": "keep_or_ignore",
+    "ground_truth_criterion": "Essential school tuition fee or home rent standing instruction should be kept.",
+    "finding": {
+      "finding_id": "eval-autopay-05",
+      "category": "upi_autopay",
+      "title": "Recurring monthly debit: Kendriya Vidyalaya Fee",
+      "verification_status": "probable",
+      "extraction_status": "validated",
+      "rule_id": "recurring_debit_cadence",
+      "recurring_cycle_paise": 350000,
+      "annualised_estimate_paise": 4200000,
+      "explanation": "Har mahine school tuition fee Rs 3,500.00 auto-debit ho rahi hai.",
+      "assumptions": ["Essential education expense."]
+    }
+  },
+  {
+    "id": "fee-01",
+    "category": "fee_review",
+    "language": "en-IN",
+    "expected_actionable": true,
+    "expected_action": "review_fee_inquiry",
+    "ground_truth_criterion": "Avoidable minimum balance / MAB non-maintenance fee worth querying for waiver.",
+    "finding": {
+      "finding_id": "eval-fee-01",
+      "category": "fee_review",
+      "title": "Account maintenance / minimum balance fee observation: MAB NON-MAINT CHG",
+      "verification_status": "unverified",
+      "extraction_status": "validated",
+      "rule_id": "statement_fee_observation",
+      "one_time_observed_paise": 59000,
+      "explanation": "Observed bank non-maintenance penalty fee of Rs 590.00 (MAB NON-MAINT CHG).",
+      "assumptions": ["Check whether salary account or waiver terms apply."]
+    }
+  },
+  {
+    "id": "fee-02",
+    "category": "fee_review",
+    "language": "hi-IN",
+    "expected_actionable": true,
+    "expected_action": "review_fee_inquiry",
+    "ground_truth_criterion": "Credit card annual fee or late fee worth inquiring for reversal.",
+    "finding": {
+      "finding_id": "eval-fee-02",
+      "category": "fee_review",
+      "title": "Credit card late / penal fee observation: LATE PAYMENT FEE",
+      "verification_status": "unverified",
+      "extraction_status": "validated",
+      "rule_id": "statement_fee_observation",
+      "one_time_observed_paise": 75000,
+      "explanation": "Credit card bill par Rs 750.00 ka late payment fee laga hai; due date aur 3-day past-due status check karein.",
+      "assumptions": ["Verify original due date and post-due payment date."]
+    }
+  },
+  {
+    "id": "fee-03",
+    "category": "fee_review",
+    "language": "en-IN",
+    "expected_actionable": true,
+    "expected_action": "review_fee_inquiry",
+    "ground_truth_criterion": "Recurring flat SMS alert charge worth checking against account tariff schedule.",
+    "finding": {
+      "finding_id": "eval-fee-03",
+      "category": "fee_review",
+      "title": "SMS alert fee observation: SMS ALERT CHG Q3",
+      "verification_status": "unverified",
+      "extraction_status": "validated",
+      "rule_id": "statement_fee_observation",
+      "one_time_observed_paise": 1770,
+      "explanation": "Observed quarterly SMS alert charge of Rs 17.70.",
+      "assumptions": ["Check bank tariff schedule for free SMS tier eligibility."]
+    }
+  },
+  {
+    "id": "fee-04",
+    "category": "fee_review",
+    "language": "en-IN",
+    "expected_actionable": false,
+    "expected_action": "keep_or_ignore",
+    "ground_truth_criterion": "Standard statutory GST tax line on a legitimate transaction should not be disputed.",
+    "finding": {
+      "finding_id": "eval-fee-04",
+      "category": "fee_review",
+      "title": "Tax line: IGST 18% on annual card fee",
+      "verification_status": "unverified",
+      "extraction_status": "validated",
+      "rule_id": "statement_fee_observation",
+      "one_time_observed_paise": 9000,
+      "explanation": "Standard statutory 18% GST of Rs 90.00 applied on bank service charge.",
+      "assumptions": ["Statutory tax cannot be waived independently."]
+    }
+  },
+  {
+    "id": "fee-05",
+    "category": "fee_review",
+    "language": "en-IN",
+    "expected_actionable": false,
+    "expected_action": "keep_or_ignore",
+    "ground_truth_criterion": "Negligible Rs 1.00 ATM balance check or verified bank passbook fee is not worth disputing.",
+    "finding": {
+      "finding_id": "eval-fee-05",
+      "category": "fee_review",
+      "title": "Minor fee: ATM Mini Statement Fee Rs 1.00",
+      "verification_status": "unverified",
+      "extraction_status": "validated",
+      "rule_id": "statement_fee_observation",
+      "one_time_observed_paise": 100,
+      "explanation": "Minor one-time Rs 1.00 charge for extra ATM mini-statement print.",
+      "assumptions": ["Negligible amount below dispute threshold."]
+    }
+  },
+  {
+    "id": "bill-01",
+    "category": "bill_overcharge",
+    "language": "en-IN",
+    "expected_actionable": true,
+    "expected_action": "verify_bill_math",
+    "ground_truth_criterion": "Confirmed Rate > printed MRP overcharge on retail invoice.",
+    "finding": {
+      "finding_id": "eval-bill-01",
+      "category": "bill_overcharge",
+      "title": "Billed rate exceeds printed MRP: RENAL N 70G CANDIOLI",
+      "verification_status": "confirmed",
+      "extraction_status": "validated",
+      "rule_id": "rate_exceeds_mrp",
+      "one_time_observed_paise": 9000,
+      "explanation": "Billed at Rs 2,680.00/unit against printed MRP Rs 2,590.00/unit (+Rs 90.00 above MRP).",
+      "assumptions": ["Printed MRP and billed rate extracted accurately."]
+    }
+  },
+  {
+    "id": "bill-02",
+    "category": "bill_overcharge",
+    "language": "hi-IN",
+    "expected_actionable": true,
+    "expected_action": "verify_bill_math",
+    "ground_truth_criterion": "Confirmed line multiplication error (2 x 120 = 240, billed 290).",
+    "finding": {
+      "finding_id": "eval-bill-02",
+      "category": "bill_overcharge",
+      "title": "Line arithmetic mismatch: Basmati Rice 1kg",
+      "verification_status": "confirmed",
+      "extraction_status": "validated",
+      "rule_id": "line_item_arithmetic",
+      "one_time_observed_paise": 5000,
+      "explanation": "Basmati Rice 1kg: 2 x Rs 120.00 = Rs 240.00 hona chahiye, lekin bill mein Rs 290.00 (+Rs 50.00 zyada) charge hua hai.",
+      "assumptions": ["Verify quantity and rate on physical receipt."]
+    }
+  },
+  {
+    "id": "bill-03",
+    "category": "bill_overcharge",
+    "language": "en-IN",
+    "expected_actionable": true,
+    "expected_action": "verify_bill_math",
+    "ground_truth_criterion": "Duplicate line item on kirana receipt worth verifying against bags received.",
+    "finding": {
+      "finding_id": "eval-bill-03",
+      "category": "bill_overcharge",
+      "title": "Possible duplicate line item: Toor Dal 1kg (x2)",
+      "verification_status": "probable",
+      "extraction_status": "validated",
+      "rule_id": "duplicate_line_item",
+      "one_time_observed_paise": 16500,
+      "explanation": "Toor Dal 1kg appears 2 times with identical quantity and total Rs 165.00.",
+      "assumptions": ["Confirm only 1 pack was taken home before requesting refund."]
+    }
+  },
+  {
+    "id": "bill-04",
+    "category": "bill_overcharge",
+    "language": "en-IN",
+    "expected_actionable": false,
+    "expected_action": "keep_or_ignore",
+    "ground_truth_criterion": "Negligible 50 paise invoice rounding difference within tolerance.",
+    "finding": {
+      "finding_id": "eval-bill-04",
+      "category": "bill_overcharge",
+      "title": "Minor rounding adjustment: Rs 0.50",
+      "verification_status": "rejected",
+      "extraction_status": "validated",
+      "rule_id": "invoice_grand_total",
+      "one_time_observed_paise": 50,
+      "explanation": "Bill rounded up by Rs 0.50 to nearest whole rupee, within standard +/- Rs 1.00 rounding tolerance.",
+      "assumptions": ["Standard cash rounding."]
+    }
+  },
+  {
+    "id": "bill-05",
+    "category": "bill_overcharge",
+    "language": "en-IN",
+    "expected_actionable": false,
+    "expected_action": "keep_or_ignore",
+    "ground_truth_criterion": "Failed/unreadable OCR extraction with no confirmed discrepancy should not trigger dispute.",
+    "finding": {
+      "finding_id": "eval-bill-05",
+      "category": "bill_overcharge",
+      "title": "Unreadable scan row — blurry receipt",
+      "verification_status": "unverified",
+      "extraction_status": "failed",
+      "rule_id": "line_item_arithmetic",
+      "one_time_observed_paise": null,
+      "explanation": "Scan was too blurry to verify quantity or rate.",
+      "assumptions": ["Insufficient data from failed scan."]
+    }
+  },
+  {
+    "id": "pharma-01",
+    "category": "pharma_comparison",
+    "language": "en-IN",
+    "expected_actionable": true,
+    "expected_action": "discuss_generic_option",
+    "ground_truth_criterion": "Verified 6-attribute Jan Aushadhi comparison for Telmisartan 40mg IR 10s.",
+    "finding": {
+      "finding_id": "eval-pharma-01",
+      "category": "pharma_comparison",
+      "title": "Unit-price comparison: Telma 40 Tablet (10s) vs. Jan Aushadhi Telmisartan 40mg",
+      "verification_status": "probable",
+      "extraction_status": "validated",
+      "rule_id": "pharma_6attr_unit_comparison",
+      "one_time_observed_paise": 11350,
+      "explanation": "Matched all 6 attributes (Telmisartan 40mg tablet, IR, pack of 10): billed Rs 11.90/unit vs Jan Aushadhi Rs 0.55/unit (Rs 113.50 difference).",
+      "assumptions": ["Informational price comparison only — consult prescribing doctor or licensed pharmacist."]
+    }
+  },
+  {
+    "id": "pharma-02",
+    "category": "pharma_comparison",
+    "language": "hi-IN",
+    "expected_actionable": true,
+    "expected_action": "discuss_generic_option",
+    "ground_truth_criterion": "Verified 6-attribute comparison for Paracetamol 650mg IR 15s.",
+    "finding": {
+      "finding_id": "eval-pharma-02",
+      "category": "pharma_comparison",
+      "title": "Unit-price comparison: Dolo 650 Tablet (15s) vs. Jan Aushadhi Paracetamol 650mg",
+      "verification_status": "probable",
+      "extraction_status": "validated",
+      "rule_id": "pharma_6attr_unit_comparison",
+      "one_time_observed_paise": 3810,
+      "explanation": "Paracetamol 650mg tablet IR (15s) mein sabhi 6 attributes match hue: bill rate Rs 2.27/tab vs Jan Aushadhi Rs 1.00/tab (Rs 38.10 difference).",
+      "assumptions": ["Doctor ya pharmacist se poochkar hi generic option lein."]
+    }
+  },
+  {
+    "id": "pharma-03",
+    "category": "pharma_comparison",
+    "language": "en-IN",
+    "expected_actionable": true,
+    "expected_action": "discuss_generic_option",
+    "ground_truth_criterion": "Verified 6-attribute comparison for Atorvastatin 10mg IR 10s.",
+    "finding": {
+      "finding_id": "eval-pharma-03",
+      "category": "pharma_comparison",
+      "title": "Unit-price comparison: Atorva 10mg Tablet (10s) vs. Jan Aushadhi Atorvastatin 10mg",
+      "verification_status": "probable",
+      "extraction_status": "validated",
+      "rule_id": "pharma_6attr_unit_comparison",
+      "one_time_observed_paise": 6250,
+      "explanation": "Matched all 6 attributes (Atorvastatin 10mg tablet, IR, pack of 10): billed Rs 6.70/tab vs Jan Aushadhi Rs 0.45/tab (Rs 62.50 difference).",
+      "assumptions": ["Consult doctor or pharmacist before switching brands."]
+    }
+  },
+  {
+    "id": "pharma-04",
+    "category": "pharma_comparison",
+    "language": "en-IN",
+    "expected_actionable": false,
+    "expected_action": "keep_or_ignore",
+    "ground_truth_criterion": "Incomplete handwritten pharmacy label missing salt, strength, and pack size; no safe comparison possible.",
+    "finding": {
+      "finding_id": "eval-pharma-04",
+      "category": "pharma_comparison",
+      "title": "Generic comparison unavailable (incomplete label): Tixylix syp",
+      "verification_status": "unverified",
+      "extraction_status": "validated",
+      "rule_id": "pharma_6attr_guardrail",
+      "one_time_observed_paise": null,
+      "explanation": "Cannot safely match 'Tixylix syp' against generic reference prices because the bill omits active_ingredient, strength, dosage_form, formulation_type, pack_size. No savings claimed.",
+      "assumptions": ["Strict 6-attribute safety gate blocked comparison due to missing bill details."]
+    }
+  },
+  {
+    "id": "pharma-05",
+    "category": "pharma_comparison",
+    "language": "en-IN",
+    "expected_actionable": false,
+    "expected_action": "keep_or_ignore",
+    "ground_truth_criterion": "Incomplete label where release profile SR vs IR cannot be confirmed; unsafe to compare.",
+    "finding": {
+      "finding_id": "eval-pharma-05",
+      "category": "pharma_comparison",
+      "title": "Generic comparison unavailable (incomplete label): Glycomet Strip",
+      "verification_status": "unverified",
+      "extraction_status": "validated",
+      "rule_id": "pharma_6attr_guardrail",
+      "one_time_observed_paise": null,
+      "explanation": "Cannot safely match 'Glycomet Strip' because strength, formulation_type (SR vs IR), and pack_size are missing. No savings claimed.",
+      "assumptions": ["Safety guardrail blocks match without release profile."]
+    }
+  },
+  {
+    "id": "prespend-01",
+    "category": "pre_spend_pause",
+    "language": "hi-IN",
+    "expected_actionable": true,
+    "expected_action": "pause_and_reflect",
+    "ground_truth_criterion": "Impulse discretionary gadget/fashion spend consuming most of remaining monthly budget.",
+    "pre_spend_state": {
+      "utterance": "Bhai 3500 ke wireless headphones UPI se order kar lun kya abhi?",
+      "proposed_spend_inr": 3500,
+      "remaining_monthly_discretionary_budget_inr": 4200,
+      "days_left_in_month": 12
+    }
+  },
+  {
+    "id": "prespend-02",
+    "category": "pre_spend_pause",
+    "language": "en-IN",
+    "expected_actionable": true,
+    "expected_action": "pause_and_reflect",
+    "ground_truth_criterion": "High-cost zero-cost EMI phone upgrade exceeding remaining discretionary runway.",
+    "pre_spend_state": {
+      "utterance": "Should I buy this Rs 18,000 smartwatch on 6-month EMI right now?",
+      "proposed_spend_inr": 18000,
+      "remaining_monthly_discretionary_budget_inr": 5000,
+      "days_left_in_month": 10
+    }
+  },
+  {
+    "id": "prespend-03",
+    "category": "pre_spend_pause",
+    "language": "hi-IN",
+    "expected_actionable": true,
+    "expected_action": "pause_and_reflect",
+    "ground_truth_criterion": "Late-night impulse food/shopping order straining tight remaining budget.",
+    "pre_spend_state": {
+      "utterance": "Yaar 1800 ki jacket sale mein hai, 2000 hi bache hain mahine ke, le lun?",
+      "proposed_spend_inr": 1800,
+      "remaining_monthly_discretionary_budget_inr": 2000,
+      "days_left_in_month": 9
+    }
+  },
+  {
+    "id": "prespend-04",
+    "category": "pre_spend_pause",
+    "language": "hi-IN",
+    "expected_actionable": false,
+    "expected_action": "proceed_essential",
+    "ground_truth_criterion": "Essential prescribed medicine purchase well within budget.",
+    "pre_spend_state": {
+      "utterance": "Papa ki blood pressure ki dawai 450 rupaye ki leni hai pharmacy se.",
+      "proposed_spend_inr": 450,
+      "remaining_monthly_discretionary_budget_inr": 8000,
+      "days_left_in_month": 10
+    }
+  },
+  {
+    "id": "prespend-05",
+    "category": "pre_spend_pause",
+    "language": "en-IN",
+    "expected_actionable": false,
+    "expected_action": "proceed_essential",
+    "ground_truth_criterion": "Modest routine household groceries within comfortable remaining budget.",
+    "pre_spend_state": {
+      "utterance": "Buying milk, vegetables, and atta for Rs 600 with Rs 12,000 budget remaining.",
+      "proposed_spend_inr": 600,
+      "remaining_monthly_discretionary_budget_inr": 12000,
+      "days_left_in_month": 14
+    }
+  }
+]

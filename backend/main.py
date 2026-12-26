@@ -18,6 +18,8 @@ from backend.config import get_settings
 from backend.db.catalog import seed_jan_aushadhi_catalog
 from backend.db.sqlite import check_db_ready, init_db, purge_expired_sessions
 from backend.sarvam.adapters.doc_ai_adapter import SarvamDocumentAIAdapter
+from backend.sarvam.adapters.llm_adapter import SarvamLLMAdapter
+from backend.sarvam.adapters.prism_adapter import SarvamPrismAdapter
 
 logger = logging.getLogger("paisawapas")
 
@@ -55,6 +57,16 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     app.state.doc_ai_adapter = SarvamDocumentAIAdapter(
+        api_key=settings.sarvam_api_key,
+        pricing_table_version=settings.pricing_table_version,
+    )
+    app.state.prism_adapter = SarvamPrismAdapter(
+        api_key=settings.sarvam_api_key,
+        high_threshold=settings.prism_high_threshold,
+        mid_threshold=settings.prism_mid_threshold,
+        pricing_table_version=settings.pricing_table_version,
+    )
+    app.state.llm_adapter = SarvamLLMAdapter(
         api_key=settings.sarvam_api_key,
         pricing_table_version=settings.pricing_table_version,
     )

@@ -55,6 +55,8 @@ def _setup_app(tmp_path, monkeypatch):
     monkeypatch.setenv("SARVAM_API_KEY", "test-key")
     get_settings.cache_clear()
     app = create_app()
+    app.state.prism_adapter = None
+    app.state.llm_adapter = None
     app.state.rate_limiter = SlidingWindowRateLimiter(max_requests=20, window_seconds=60)
     return app
 

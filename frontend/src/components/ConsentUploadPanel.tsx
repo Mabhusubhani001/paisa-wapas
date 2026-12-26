@@ -8,6 +8,8 @@ interface ConsentUploadPanelProps {
   isLoading: boolean;
   activeDemoPack: DemoPackId | null;
   errorMessage: string | null;
+  includeAiDemo: boolean;
+  onToggleIncludeAiDemo: (next: boolean) => void;
   onRunDemo: (packId: DemoPackId) => Promise<void>;
   onUploadFile: (params: {
     file: File;
@@ -27,6 +29,8 @@ export function ConsentUploadPanel({
   isLoading,
   activeDemoPack,
   errorMessage,
+  includeAiDemo,
+  onToggleIncludeAiDemo,
   onRunDemo,
   onUploadFile,
 }: ConsentUploadPanelProps) {
@@ -98,6 +102,22 @@ export function ConsentUploadPanel({
             );
           })}
         </div>
+
+        <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 text-xs text-[#475569]">
+          <input
+            type="checkbox"
+            name="includeAiDemo"
+            checked={includeAiDemo}
+            onChange={(e) => onToggleIncludeAiDemo(e.target.checked)}
+            disabled={isLoading}
+            className="h-4 w-4 shrink-0 rounded border-[#94A3B8] text-[#0F766E] focus-visible:ring-[#0F766E]"
+          />
+          <span>
+            Include live <strong className="font-medium text-[#0F172A]">Sarvam Prism</strong> triage &amp;{" "}
+            <strong className="font-medium text-[#0F172A]">105B</strong> guidance on sample runs
+            (uploaded documents run AI triage automatically)
+          </span>
+        </label>
       </div>
 
       <hr className="my-5 border-[#E2E8F0]" />

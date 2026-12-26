@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel
 
 from backend.api.rate_limit import get_client_ip
@@ -17,11 +17,13 @@ from backend.sarvam.adapters.protocols import UploadDocTypeLiteral
 from backend.sarvam.gateway import (
     build_and_store_audit_from_extracted,
     build_extracted_preview,
+    confirm_finding_draft,
     delete_audit_session,
     get_audit_session,
+    get_session_telemetry,
     run_document_audit,
 )
-from backend.schemas.audit import AuditSessionResponse
+from backend.schemas.audit import AuditFinding, AuditSessionResponse
 from backend.schemas.extraction import ExtractedDocument
 from backend.schemas.telemetry import AdapterUsageRecord
 
@@ -36,6 +38,19 @@ DEMO_PACK_NOTES = {
     "pharmacy_bill_synthetic": "100% synthetic Indian pharmacy bill demo pack (contains zero real PII).",
     "kirana_bill_synthetic": "100% synthetic Indian kirana bill demo pack (contains zero real PII).",
 }
+
+
+class ConfirmDraftRequest(BaseModel):
+    """Human-in-the-loop request to generate an editable guidance draft."""
+
+    language: str = "en-IN"
+
+
+class ConfirmDraftResponse(BaseModel):
+    """Updated finding and 105B telemetry returned after human confirmation."""
+
+    finding: AuditFinding
+    telemetry: AdapterUsageRecord
 
 
 class AuditEnvelopeResponse(BaseModel):
@@ -73,6 +88,8 @@ async def audit_uploaded_document(
     )
 
     adapter = request.app.state.doc_ai_adapter
+    prism_adapter = getattr(request.app.state, "prism_adapter", None)
+    llm_adapter = getattr(request.app.state, "llm_adapter", None)
     session, telemetry, extracted_preview = await run_document_audit(
         derivative_bytes=redacted.derivative_bytes,
         mime_type=redacted.mime_type,
@@ -82,6 +99,8 @@ async def audit_uploaded_document(
         redaction_check_status=redacted.redaction_check_status,
         adapter=adapter,
         settings=settings,
+        prism_adapter=prism_adapter,
+        llm_adapter=llm_adapter,
     )
     return AuditEnvelopeResponse(
         session=session,
@@ -93,7 +112,10 @@ async def audit_uploaded_document(
 
 @router.post("/audit/demo/{pack_id}", response_model=AuditEnvelopeResponse)
 async def audit_synthetic_demo_pack(
+    request: Request,
     pack_id: Literal["bank_statement_synthetic", "pharmacy_bill_synthetic", "kirana_bill_synthetic"] | str,
+    include_ai: bool = Query(False),
+    language: str = Query("en-IN"),
 ) -> AuditEnvelopeResponse:
     """Run deterministic financial engine over a checked-in 100% synthetic demo pack."""
     if pack_id not in SUPPORTED_DEMO_PACKS:
@@ -113,21 +135,78 @@ async def audit_synthetic_demo_pack(
                 "message": "Synthetic demo pack asset is missing.",
             },
         )
-    extracted = ExtractedDocument.model_validate_json(pack_path.read_text(encoding="utf-8"))
     settings = get_settings()
+    prism_adapter = None
+    llm_adapter = None
+    if include_ai:
+        await request.app.state.rate_limiter.check(get_client_ip(request))
+        prism_adapter = getattr(request.app.state, "prism_adapter", None)
+        llm_adapter = getattr(request.app.state, "llm_adapter", None)
+
+    extracted = ExtractedDocument.model_validate_json(pack_path.read_text(encoding="utf-8"))
     session = await build_and_store_audit_from_extracted(
         extracted=extracted,
         telemetry_records=[],
         redaction_check_status="passed_automated_check",
         is_synthetic_demo=True,
         settings=settings,
+        prism_adapter=prism_adapter,
+        llm_adapter=llm_adapter,
+        language=language,
+    )
+    telemetry = (
+        await get_session_telemetry(settings.database_path, session.session_id)
+        if include_ai
+        else []
     )
     return AuditEnvelopeResponse(
         session=session,
-        telemetry=[],
+        telemetry=telemetry,
         redaction_note=DEMO_PACK_NOTES[pack_id],
         extracted_preview=build_extracted_preview(extracted),
     )
+
+
+@router.post(
+    "/sessions/{session_id}/findings/{finding_id}/confirm-draft",
+    response_model=ConfirmDraftResponse,
+)
+async def confirm_and_generate_draft(
+    request: Request,
+    session_id: str,
+    finding_id: str,
+    payload: ConfirmDraftRequest | None = None,
+) -> ConfirmDraftResponse:
+    """Human-in-the-loop confirmation to generate an editable 105B draft for one finding."""
+    await request.app.state.rate_limiter.check(get_client_ip(request))
+    settings = get_settings()
+    llm_adapter = getattr(request.app.state, "llm_adapter", None)
+    if llm_adapter is None:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error_code": "llm_unavailable",
+                "message": "Guidance assistant is currently unavailable.",
+            },
+        )
+    lang = payload.language if payload else "en-IN"
+    result = await confirm_finding_draft(
+        db_path=settings.database_path,
+        session_id=session_id,
+        finding_id=finding_id,
+        llm_adapter=llm_adapter,
+        language=lang,
+    )
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error_code": "finding_not_found",
+                "message": "Session or finding not found or expired.",
+            },
+        )
+    updated_finding, usage = result
+    return ConfirmDraftResponse(finding=updated_finding, telemetry=usage)
 
 
 @router.get("/sessions/{session_id}", response_model=AuditSessionResponse)

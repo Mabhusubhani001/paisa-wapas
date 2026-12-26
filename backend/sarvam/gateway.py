@@ -1,5 +1,6 @@
 """Audit orchestration, telemetry logging, and sanitized SQLite session store."""
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 import json
 import uuid
@@ -15,7 +16,12 @@ from backend.engine.fee_reviewer import review_statement_fees
 from backend.engine.money import paise_to_rupees_str, sum_paise
 from backend.engine.pharma_matcher import match_pharmacy_medicines
 from backend.privacy.redactor import sanitize_text_for_storage
-from backend.sarvam.adapters.protocols import DocumentAIProtocol, UploadDocTypeLiteral
+from backend.sarvam.adapters.protocols import (
+    DocumentAIProtocol,
+    LLMGuidanceProtocol,
+    PrismProtocol,
+    UploadDocTypeLiteral,
+)
 from backend.schemas.audit import (
     AuditFinding,
     AuditSessionResponse,
@@ -132,6 +138,50 @@ async def persist_audit_session(
         await db.commit()
 
 
+async def enrich_findings_with_ai(
+    findings: list[AuditFinding],
+    *,
+    prism_adapter: PrismProtocol | None,
+    llm_adapter: LLMGuidanceProtocol | None,
+    language: str = "en-IN",
+) -> list[AdapterUsageRecord]:
+    """Run Prism triage and auto-generate 105B drafts only for >=0.90 routing bucket."""
+    if not findings:
+        return []
+
+    telemetry: list[AdapterUsageRecord] = []
+
+    if prism_adapter is not None:
+        prism_results = await asyncio.gather(
+            *(prism_adapter.triage_finding(f) for f in findings)
+        )
+        for finding, (triage, usage) in zip(findings, prism_results):
+            telemetry.append(usage)
+            if triage is not None:
+                finding.prism_triage = triage
+
+    if llm_adapter is not None:
+        auto_draft_targets = [
+            f
+            for f in findings
+            if f.prism_triage is not None
+            and f.prism_triage.routing_bucket == "draft_ready_for_user_approval"
+        ]
+        if auto_draft_targets:
+            llm_results = await asyncio.gather(
+                *(
+                    llm_adapter.generate_guidance(f, language=language)
+                    for f in auto_draft_targets
+                )
+            )
+            for finding, (guidance, usage) in zip(auto_draft_targets, llm_results):
+                telemetry.append(usage)
+                if guidance is not None:
+                    finding.guidance_draft = guidance
+
+    return telemetry
+
+
 async def build_and_store_audit_from_extracted(
     *,
     extracted: ExtractedDocument,
@@ -139,8 +189,11 @@ async def build_and_store_audit_from_extracted(
     redaction_check_status: RedactionCheckStatus,
     is_synthetic_demo: bool,
     settings: Settings,
+    prism_adapter: PrismProtocol | None = None,
+    llm_adapter: LLMGuidanceProtocol | None = None,
+    language: str = "en-IN",
 ) -> AuditSessionResponse:
-    """Run deterministic audit rules on extracted data and persist sanitized session."""
+    """Run deterministic audit rules on extracted data, optional AI triage, and persist."""
     findings: list[AuditFinding] = []
     if extracted.doc_type in ("bank_statement", "credit_card_bill"):
         findings.extend(detect_recurring_debits(extracted))
@@ -151,6 +204,14 @@ async def build_and_store_audit_from_extracted(
             await seed_jan_aushadhi_catalog(settings.database_path)
             catalog = await load_jan_aushadhi_catalog(settings.database_path)
             findings.extend(match_pharmacy_medicines(extracted, catalog))
+
+    ai_telemetry = await enrich_findings_with_ai(
+        findings,
+        prism_adapter=prism_adapter,
+        llm_adapter=llm_adapter,
+        language=language,
+    )
+    all_telemetry = [*telemetry_records, *ai_telemetry]
 
     summary = compute_summary_metrics(findings)
     now = datetime.now(timezone.utc)
@@ -171,7 +232,7 @@ async def build_and_store_audit_from_extracted(
     await persist_audit_session(
         db_path=settings.database_path,
         session=session,
-        telemetry_records=telemetry_records,
+        telemetry_records=all_telemetry,
     )
     return session
 
@@ -186,24 +247,125 @@ async def run_document_audit(
     redaction_check_status: RedactionCheckStatus,
     adapter: DocumentAIProtocol,
     settings: Settings,
+    prism_adapter: PrismProtocol | None = None,
+    llm_adapter: LLMGuidanceProtocol | None = None,
 ) -> tuple[AuditSessionResponse, list[AdapterUsageRecord], list[str]]:
-    """Extract via Document AI adapter, run deterministic rules, and store sanitized session."""
-    extracted, usage = await adapter.extract_document(
+    """Extract via Document AI, run deterministic rules + Prism/105B, and store session."""
+    extracted, doc_usage = await adapter.extract_document(
         derivative_bytes,
         mime_type=mime_type,
         doc_type=doc_type,
         page_count=page_count,
         language=language,
     )
-    telemetry = [usage]
+    telemetry: list[AdapterUsageRecord] = [doc_usage]
     session = await build_and_store_audit_from_extracted(
         extracted=extracted,
         telemetry_records=telemetry,
         redaction_check_status=redaction_check_status,
         is_synthetic_demo=False,
         settings=settings,
+        prism_adapter=prism_adapter,
+        llm_adapter=llm_adapter,
+        language=language,
     )
-    return session, telemetry, build_extracted_preview(extracted)
+    # Re-read total telemetry emitted for this session so caller receives DocAI + Prism + 105B records.
+    all_telemetry = await get_session_telemetry(settings.database_path, session.session_id)
+    return session, all_telemetry or telemetry, build_extracted_preview(extracted)
+
+
+async def get_session_telemetry(db_path: str, session_id: str) -> list[AdapterUsageRecord]:
+    """Read telemetry records for a session from SQLite."""
+    async with aiosqlite.connect(db_path) as db:
+        async with db.execute(
+            """
+            SELECT sarvam_product, model_name, latency_ms, usage_source,
+                   input_units, output_units, estimated_cost_paise, status, error_code
+            FROM telemetry_logs WHERE session_id = ? ORDER BY id ASC
+            """,
+            (session_id,),
+        ) as cursor:
+            rows = await cursor.fetchall()
+    return [
+        AdapterUsageRecord(
+            sarvam_product=r[0],
+            model_name=r[1],
+            latency_ms=int(r[2]),
+            usage_source=r[3],
+            provider_usage=None,
+            input_units=r[4],
+            output_units=r[5],
+            estimated_cost_paise=r[6],
+            pricing_table_version="2026-12-v1",
+            status=r[7],
+            error_code=r[8],
+        )
+        for r in rows
+    ]
+
+
+async def confirm_finding_draft(
+    *,
+    db_path: str,
+    session_id: str,
+    finding_id: str,
+    llm_adapter: LLMGuidanceProtocol,
+    language: str = "en-IN",
+) -> tuple[AuditFinding, AdapterUsageRecord] | None:
+    """Human-in-the-loop confirmation: generate and persist 105B guidance for one finding."""
+    session = await get_audit_session(db_path, session_id)
+    if session is None:
+        return None
+
+    target_idx = next(
+        (i for i, f in enumerate(session.findings) if f.finding_id == finding_id),
+        None,
+    )
+    if target_idx is None:
+        return None
+
+    target = session.findings[target_idx]
+    guidance, usage = await llm_adapter.generate_guidance(target, language=language)
+    if guidance is not None:
+        target.guidance_draft = guidance
+        session.findings[target_idx] = target
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    async with aiosqlite.connect(db_path) as db:
+        await db.execute("PRAGMA foreign_keys = ON;")
+        if guidance is not None:
+            await db.execute(
+                "UPDATE audit_sessions SET findings_json = ? WHERE session_id = ?",
+                (
+                    json.dumps([f.model_dump(mode="json") for f in session.findings]),
+                    session_id,
+                ),
+            )
+        await db.execute(
+            """
+            INSERT INTO telemetry_logs (
+                session_id, sarvam_product, model_name, latency_ms,
+                usage_source, input_units, output_units,
+                estimated_cost_paise, status, error_code, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                session_id,
+                usage.sarvam_product,
+                usage.model_name,
+                usage.latency_ms,
+                usage.usage_source,
+                usage.input_units,
+                usage.output_units,
+                usage.estimated_cost_paise,
+                usage.status,
+                usage.error_code,
+                now_iso,
+            ),
+        )
+        await db.commit()
+
+    return target, usage
 
 
 async def get_audit_session(db_path: str, session_id: str) -> AuditSessionResponse | None:

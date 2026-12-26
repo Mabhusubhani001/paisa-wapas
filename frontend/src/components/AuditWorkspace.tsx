@@ -9,6 +9,7 @@ import {
   formatPaiseINR,
   runSyntheticDemo,
   type AuditEnvelopeResponse,
+  type ConfirmDraftResponse,
   type DemoPackId,
   type DocType,
   type HealthReadyResponse,
@@ -20,6 +21,7 @@ export function AuditWorkspace() {
   const [backendStatus, setBackendStatus] = useState<HealthReadyResponse | null>(null);
   const [envelope, setEnvelope] = useState<AuditEnvelopeResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [includeAiDemo, setIncludeAiDemo] = useState(false);
   const [activeDemoPack, setActiveDemoPack] = useState<DemoPackId | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
@@ -42,7 +44,7 @@ export function AuditWorkspace() {
     setSessionNotice(null);
     setShowPreview(false);
     try {
-      const result = await runSyntheticDemo(packId);
+      const result = await runSyntheticDemo(packId, includeAiDemo);
       setEnvelope(result);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "Failed to run sample demo.");
@@ -86,6 +88,22 @@ export function AuditWorkspace() {
     } finally {
       setIsLoading(false);
     }
+  }
+
+  function handleDraftUpdated(res: ConfirmDraftResponse) {
+    setEnvelope((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        session: {
+          ...prev.session,
+          findings: prev.session.findings.map((item) =>
+            item.finding_id === res.finding.finding_id ? res.finding : item
+          ),
+        },
+        telemetry: [...prev.telemetry, res.telemetry],
+      };
+    });
   }
 
   const session = envelope?.session;
@@ -159,6 +177,8 @@ export function AuditWorkspace() {
           isLoading={isLoading}
           activeDemoPack={activeDemoPack}
           errorMessage={errorMessage}
+          includeAiDemo={includeAiDemo}
+          onToggleIncludeAiDemo={setIncludeAiDemo}
           onRunDemo={handleRunDemo}
           onUploadFile={handleUploadFile}
         />
@@ -306,7 +326,12 @@ export function AuditWorkspace() {
             ) : (
               <div className="space-y-3">
                 {session.findings.map((finding) => (
-                  <FindingCard key={finding.finding_id} finding={finding} />
+                  <FindingCard
+                    key={finding.finding_id}
+                    sessionId={session.session_id}
+                    finding={finding}
+                    onDraftUpdated={handleDraftUpdated}
+                  />
                 ))}
               </div>
             )}
@@ -350,10 +375,13 @@ export function AuditWorkspace() {
                   · Session expires automatically after 24h
                 </span>
                 {envelope?.telemetry.length ? (
-                  <span>
-                    Sarvam {envelope.telemetry[0].sarvam_product}:{" "}
-                    {envelope.telemetry[0].latency_ms} ms (
-                    {envelope.telemetry[0].usage_source})
+                  <span className="tabular-nums">
+                    {envelope.telemetry
+                      .map(
+                        (item) =>
+                          `${item.sarvam_product}: ${item.latency_ms} ms (${item.status})`
+                      )
+                      .join(" · ")}
                   </span>
                 ) : (
                   <span>Local deterministic demo run (0 external API calls)</span>

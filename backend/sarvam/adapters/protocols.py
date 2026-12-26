@@ -1,6 +1,7 @@
 """Python Protocols for swappable, independently testable Sarvam adapters."""
 
 from typing import Literal, Protocol
+from backend.schemas.audit import AuditFinding, PrismTriageResult, RecoveryGuidance
 from backend.schemas.extraction import ExtractedDocument
 from backend.schemas.telemetry import AdapterUsageRecord
 
@@ -23,4 +24,28 @@ class DocumentAIProtocol(Protocol):
         language: str = "en-IN",
     ) -> tuple[ExtractedDocument, AdapterUsageRecord]:
         """Extract structured rows or line items without raising unhandled errors."""
+        ...
+
+
+class PrismProtocol(Protocol):
+    """Contract for Sarvam Prism decision/triage adapters."""
+
+    async def triage_finding(
+        self,
+        finding: AuditFinding,
+    ) -> tuple[PrismTriageResult | None, AdapterUsageRecord]:
+        """Triage a deterministic finding into calibrated probabilities or degrade safely."""
+        ...
+
+
+class LLMGuidanceProtocol(Protocol):
+    """Contract for Sarvam 105B grounded explanation and draft adapters."""
+
+    async def generate_guidance(
+        self,
+        finding: AuditFinding,
+        *,
+        language: str = "en-IN",
+    ) -> tuple[RecoveryGuidance | None, AdapterUsageRecord]:
+        """Generate editable user-reviewable guidance grounded in deterministic facts."""
         ...

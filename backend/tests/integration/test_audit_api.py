@@ -62,6 +62,8 @@ def _setup_app(tmp_path, monkeypatch, *, rate_limit: int = 20):
     monkeypatch.setenv("RATE_LIMIT_PER_MINUTE", str(rate_limit))
     get_settings.cache_clear()
     app = create_app()
+    app.state.prism_adapter = None
+    app.state.llm_adapter = None
     app.state.rate_limiter = SlidingWindowRateLimiter(max_requests=rate_limit, window_seconds=60)
     return app, db_file
 
