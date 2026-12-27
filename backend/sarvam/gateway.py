@@ -15,11 +15,14 @@ from backend.engine.bill_auditor import audit_bill_arithmetic
 from backend.engine.fee_reviewer import review_statement_fees
 from backend.engine.money import paise_to_rupees_str, sum_paise
 from backend.engine.pharma_matcher import match_pharmacy_medicines
+from backend.engine.pre_spend import evaluate_pre_spend_impact
 from backend.privacy.redactor import sanitize_text_for_storage
 from backend.sarvam.adapters.protocols import (
     DocumentAIProtocol,
     LLMGuidanceProtocol,
     PrismProtocol,
+    STTProtocol,
+    TTSProtocol,
     UploadDocTypeLiteral,
 )
 from backend.schemas.audit import (
@@ -30,6 +33,7 @@ from backend.schemas.audit import (
 from backend.schemas.common import RedactionCheckStatus
 from backend.schemas.extraction import ExtractedDocument
 from backend.schemas.telemetry import AdapterUsageRecord
+from backend.schemas.voice import PreSpendResponse
 
 
 def compute_summary_metrics(findings: list[AuditFinding]) -> AuditSummaryMetrics:
@@ -409,3 +413,157 @@ async def delete_audit_session(db_path: str, session_id: str) -> bool:
         )
         await db.commit()
         return cursor.rowcount > 0
+
+
+PRE_SPEND_DISCLAIMER = (
+    "Voluntary pre-spend reflection only — PaisaWapas does not intercept or block external "
+    "UPI, card, or banking apps. Illustrative 10-year projections assume 12.00% p.a. and are not guaranteed."
+)
+
+
+async def _log_voice_telemetry(
+    db_path: str,
+    records: list[AdapterUsageRecord],
+) -> None:
+    if not records:
+        return
+    now_iso = datetime.now(timezone.utc).isoformat()
+    async with aiosqlite.connect(db_path) as db:
+        for rec in records:
+            await db.execute(
+                """
+                INSERT INTO telemetry_logs (
+                    session_id, sarvam_product, model_name, latency_ms,
+                    usage_source, input_units, output_units,
+                    estimated_cost_paise, status, error_code, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    None,
+                    rec.sarvam_product,
+                    rec.model_name,
+                    rec.latency_ms,
+                    rec.usage_source,
+                    rec.input_units,
+                    rec.output_units,
+                    rec.estimated_cost_paise,
+                    rec.status,
+                    rec.error_code,
+                    now_iso,
+                ),
+            )
+        await db.commit()
+
+
+async def run_pre_spend_pause(
+    *,
+    audio_bytes: bytes | None,
+    audio_filename: str | None,
+    audio_mime_type: str | None,
+    text_input: str,
+    monthly_budget_remaining_paise: int,
+    language: str,
+    proposed_spend_paise_override: int | None,
+    is_recurring_emi_override: bool | None,
+    settings: Settings,
+    stt_adapter: STTProtocol | None,
+    prism_adapter: PrismProtocol | None,
+    llm_adapter: LLMGuidanceProtocol | None,
+    tts_adapter: TTSProtocol | None,
+) -> PreSpendResponse:
+    """Execute voice/text Pre-Spend Pause workflow with Zero-LLM-Math and safe fallbacks."""
+    import time
+
+    started = time.monotonic()
+    telemetry: list[AdapterUsageRecord] = []
+    fallback_used = False
+
+    clean_text = sanitize_text_for_storage(text_input or "").strip()
+    transcript = clean_text
+    detected_language = language
+
+    if audio_bytes:
+        if stt_adapter is None:
+            fallback_used = True
+        else:
+            stt_res, stt_usage = await stt_adapter.transcribe_audio(
+                audio_bytes,
+                filename=audio_filename or "clip.webm",
+                mime_type=audio_mime_type or "audio/webm",
+                language_code=language,
+            )
+            telemetry.append(stt_usage)
+            if stt_res is not None and stt_res.transcript.strip():
+                transcript = sanitize_text_for_storage(stt_res.transcript).strip()
+                if language in ("", "auto", "unknown"):
+                    detected_language = stt_res.language_code
+            else:
+                fallback_used = True
+                if not transcript:
+                    transcript = "Could not transcribe voice clip clearly."
+
+    impact = evaluate_pre_spend_impact(
+        transcript,
+        monthly_budget_remaining_paise=monthly_budget_remaining_paise,
+        proposed_spend_paise_override=proposed_spend_paise_override,
+        is_recurring_emi_override=is_recurring_emi_override,
+    )
+
+    assessment = None
+    if prism_adapter is not None and impact.proposed_spend_paise is not None:
+        assessment, prism_usage = await prism_adapter.triage_pre_spend(
+            transcript=transcript,
+            impact=impact,
+            language=detected_language,
+        )
+        telemetry.append(prism_usage)
+        if assessment is None:
+            fallback_used = True
+
+    guidance_text: str | None = None
+    if llm_adapter is not None and impact.proposed_spend_paise is not None:
+        guidance_text, llm_usage = await llm_adapter.generate_pre_spend_reflection(
+            transcript=transcript,
+            impact=impact,
+            assessment=assessment,
+            language=detected_language,
+        )
+        telemetry.append(llm_usage)
+
+    if not guidance_text:
+        fallback_used = True
+        guidance_text = (
+            f"{impact.deterministic_summary} Take a 24-hour pause if this purchase is not urgent."
+        )
+
+    audio_base64: str | None = None
+    audio_mime_type_out: str | None = None
+    if tts_adapter is not None and guidance_text:
+        tts_lang = detected_language if language != "enhi" else "enhi"
+        tts_res, tts_usage = await tts_adapter.synthesize_speech(
+            guidance_text,
+            language_code=tts_lang,
+        )
+        telemetry.append(tts_usage)
+        if tts_res is not None:
+            audio_base64 = tts_res.audio_base64
+            audio_mime_type_out = tts_res.mime_type
+        else:
+            fallback_used = True
+
+    await _log_voice_telemetry(settings.database_path, telemetry)
+
+    return PreSpendResponse(
+        transcript=transcript,
+        detected_language=detected_language,
+        proposed_spend_paise=impact.proposed_spend_paise,
+        deterministic_budget_impact=impact,
+        prism_assessment=assessment,
+        guidance_text=guidance_text,
+        audio_base64=audio_base64,
+        audio_mime_type=audio_mime_type_out,
+        fallback_used=fallback_used,
+        disclaimer=PRE_SPEND_DISCLAIMER,
+        telemetry=telemetry,
+        latency_ms=int((time.monotonic() - started) * 1000),
+    )

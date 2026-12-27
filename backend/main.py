@@ -14,12 +14,15 @@ from fastapi.responses import JSONResponse
 
 from backend.api.audit import router as audit_router
 from backend.api.rate_limit import SlidingWindowRateLimiter
+from backend.api.voice import router as voice_router
 from backend.config import get_settings
 from backend.db.catalog import seed_jan_aushadhi_catalog
 from backend.db.sqlite import check_db_ready, init_db, purge_expired_sessions
 from backend.sarvam.adapters.doc_ai_adapter import SarvamDocumentAIAdapter
 from backend.sarvam.adapters.llm_adapter import SarvamLLMAdapter
 from backend.sarvam.adapters.prism_adapter import SarvamPrismAdapter
+from backend.sarvam.adapters.stt_adapter import SarvamSTTAdapter
+from backend.sarvam.adapters.tts_adapter import SarvamTTSAdapter
 
 logger = logging.getLogger("paisawapas")
 
@@ -67,6 +70,14 @@ def create_app() -> FastAPI:
         pricing_table_version=settings.pricing_table_version,
     )
     app.state.llm_adapter = SarvamLLMAdapter(
+        api_key=settings.sarvam_api_key,
+        pricing_table_version=settings.pricing_table_version,
+    )
+    app.state.stt_adapter = SarvamSTTAdapter(
+        api_key=settings.sarvam_api_key,
+        pricing_table_version=settings.pricing_table_version,
+    )
+    app.state.tts_adapter = SarvamTTSAdapter(
         api_key=settings.sarvam_api_key,
         pricing_table_version=settings.pricing_table_version,
     )
@@ -150,6 +161,7 @@ def create_app() -> FastAPI:
         return JSONResponse(status_code=200 if db_ok else 503, content=payload)
 
     app.include_router(audit_router)
+    app.include_router(voice_router)
     return app
 
 

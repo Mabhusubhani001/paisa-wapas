@@ -9,10 +9,12 @@ import httpx
 from sarvamai import AsyncSarvamAI
 from sarvamai.core.api_error import ApiError
 
+from backend.engine.money import paise_to_rupees_str
 from backend.engine.pharma_matcher import MANDATORY_PHARMA_DISCLAIMER
 from backend.privacy.redactor import sanitize_text_for_storage
 from backend.schemas.audit import AuditFinding, RecoveryGuidance
 from backend.schemas.telemetry import AdapterUsageRecord
+from backend.schemas.voice import PreSpendBudgetImpact, PreSpendPrismAssessment
 
 LLM_MODEL_NAME = "sarvam-105b"
 _RETRYABLE_STATUS_CODES = frozenset({429, 502, 503})
@@ -32,6 +34,33 @@ _SYSTEM_PROMPT = (
     "2) Never invent RBI/NPCI/NPPA circular numbers or claim a charge is illegal. "
     "3) For medicine comparisons, never recommend changing/stopping medication; only suggest discussing the reference option with a prescribing doctor or licensed pharmacist. "
     "4) Keep tone calm, practical, and tailored to the requested language."
+)
+
+
+_LANGUAGE_LABELS: dict[str, str] = {
+    "en-IN": "Indian English",
+    "hi-IN": "Hindi (Devanagari script)",
+    "enhi": "Hindi-English Hinglish (conversational Hindi in Devanagari script with everyday English words like budget, UPI, EMI in Latin — NOT Marathi)",
+    "hinglish": "Hindi-English Hinglish (conversational Hindi in Devanagari script with everyday English words like budget, UPI, EMI in Latin — NOT Marathi)",
+    "te-IN": "Telugu (Telugu script)",
+    "ta-IN": "Tamil (Tamil script)",
+    "bn-IN": "Bengali (Bengali script)",
+    "mr-IN": "Marathi (Devanagari script)",
+    "kn-IN": "Kannada (Kannada script)",
+    "gu-IN": "Gujarati (Gujarati script)",
+    "pa-IN": "Punjabi (Gurmukhi script)",
+    "ml-IN": "Malayalam (Malayalam script)",
+    "od-IN": "Odia (Odia script)",
+}
+
+_PRE_SPEND_PROMPT = (
+    "You are PaisaWapas's calm vernacular Pre-Spend Pause Assistant for Indian households. "
+    "Respond ONLY with a valid JSON object containing exactly one key: 'guidance_text' (string, 2-3 short spoken-friendly sentences ending with one gentle pause question). "
+    "STRICT RULES: "
+    "1) Never invent or change any rupee amounts, percentages, or projections; use ONLY the exact figures from the input JSON. "
+    "2) Never shame or lecture the user, and never claim PaisaWapas blocks or stops UPI/bank payments. "
+    "3) For Indian languages (hi-IN, te-IN, ta-IN, bn-IN, mr-IN, kn-IN, gu-IN, pa-IN, ml-IN, od-IN, or enhi code-mix), write Indic words in native script while keeping common English finance words (budget, EMI, SIP, UPI) natural so text-to-speech pronounces clearly. "
+    "4) Keep response under 450 characters and avoid markdown, emojis, or SSML tags."
 )
 
 
@@ -162,28 +191,15 @@ class SarvamLLMAdapter:
             error_code=error_code,
         )
 
-    async def generate_guidance(
+    async def _run_chat_completion(
         self,
-        finding: AuditFinding,
         *,
-        language: str = "en-IN",
-    ) -> tuple[RecoveryGuidance | None, AdapterUsageRecord]:
+        messages: list[dict[str, str]],
+        max_tokens: int = 700,
+    ) -> tuple[str | None, int, int | None, int | None, str | None, Literal["ok", "timeout", "error"]]:
         started = time.monotonic()
         if not self._api_key or self._api_key == "your_sarvam_api_key_here":
-            return None, self._usage_record(
-                latency_ms=int((time.monotonic() - started) * 1000),
-                status="error",
-                error_code="missing_api_key",
-            )
-
-        grounding_json = json.dumps(
-            _build_grounding_payload(finding, language),
-            ensure_ascii=False,
-        )
-        messages = [
-            {"role": "system", "content": _SYSTEM_PROMPT},
-            {"role": "user", "content": f"Verified finding facts:\n{grounding_json}"},
-        ]
+            return None, int((time.monotonic() - started) * 1000), None, None, "missing_api_key", "error"
 
         try:
             async with httpx.AsyncClient(timeout=self._timeout) as http_client:
@@ -199,7 +215,7 @@ class SarvamLLMAdapter:
                             model=self._model_name,
                             messages=messages,  # type: ignore[arg-type]
                             temperature=0.2,
-                            max_tokens=700,
+                            max_tokens=max_tokens,
                             reasoning_effort=None,
                             response_format={"type": "json_object"},
                         )
@@ -212,11 +228,7 @@ class SarvamLLMAdapter:
 
                 latency_ms = int((time.monotonic() - started) * 1000)
                 if response is None or not getattr(response, "choices", None):
-                    return None, self._usage_record(
-                        latency_ms=latency_ms,
-                        status="error",
-                        error_code="empty_chat_choices",
-                    )
+                    return None, latency_ms, None, None, "empty_chat_choices", "error"
 
                 usage_obj = getattr(response, "usage", None)
                 prompt_toks = getattr(usage_obj, "prompt_tokens", None)
@@ -224,61 +236,155 @@ class SarvamLLMAdapter:
 
                 msg = response.choices[0].message
                 content = getattr(msg, "content", None)
+                if isinstance(content, str) and content.strip():
+                    return content, latency_ms, prompt_toks, comp_toks, None, "ok"
+
                 # Guard against Sarvam 105B content=None trap when reasoning consumes budget.
-                if not isinstance(content, str) or not content.strip():
-                    reasoning_fallback = getattr(msg, "reasoning_content", None)
-                    if isinstance(reasoning_fallback, str):
-                        parsed_from_reasoning = _parse_guidance_json(
-                            reasoning_fallback, finding.category
-                        )
-                        if parsed_from_reasoning is not None:
-                            return parsed_from_reasoning, self._usage_record(
-                                latency_ms=latency_ms,
-                                status="ok",
-                                prompt_tokens=prompt_toks,
-                                completion_tokens=comp_toks,
-                            )
-                    return None, self._usage_record(
-                        latency_ms=latency_ms,
-                        status="error",
-                        prompt_tokens=prompt_toks,
-                        completion_tokens=comp_toks,
-                        error_code="empty_llm_content",
-                    )
+                reasoning_fallback = getattr(msg, "reasoning_content", None)
+                if isinstance(reasoning_fallback, str) and reasoning_fallback.strip():
+                    cleaned_reasoning = _strip_code_fences(reasoning_fallback)
+                    try:
+                        parsed_reasoning = json.loads(cleaned_reasoning)
+                        if isinstance(parsed_reasoning, dict):
+                            return reasoning_fallback, latency_ms, prompt_toks, comp_toks, None, "ok"
+                    except json.JSONDecodeError:
+                        pass
 
-                guidance = _parse_guidance_json(content, finding.category)
-                if guidance is None:
-                    return None, self._usage_record(
-                        latency_ms=latency_ms,
-                        status="error",
-                        prompt_tokens=prompt_toks,
-                        completion_tokens=comp_toks,
-                        error_code="malformed_llm_json",
-                    )
-
-                return guidance, self._usage_record(
-                    latency_ms=latency_ms,
-                    status="ok",
-                    prompt_tokens=prompt_toks,
-                    completion_tokens=comp_toks,
-                )
+                return None, latency_ms, prompt_toks, comp_toks, "empty_llm_content", "error"
 
         except (httpx.TimeoutException, asyncio.TimeoutError):
-            return None, self._usage_record(
-                latency_ms=int((time.monotonic() - started) * 1000),
-                status="timeout",
-                error_code="timeout",
-            )
+            return None, int((time.monotonic() - started) * 1000), None, None, "timeout", "timeout"
         except ApiError as api_err:
             code = f"http_{api_err.status_code}" if api_err.status_code else "api_error"
-            return None, self._usage_record(
-                latency_ms=int((time.monotonic() - started) * 1000),
-                status="error",
-                error_code=code,
-            )
+            return None, int((time.monotonic() - started) * 1000), None, None, code, "error"
         except Exception:
+            return None, int((time.monotonic() - started) * 1000), None, None, "unexpected_adapter_error", "error"
+
+    async def generate_guidance(
+        self,
+        finding: AuditFinding,
+        *,
+        language: str = "en-IN",
+    ) -> tuple[RecoveryGuidance | None, AdapterUsageRecord]:
+        grounding_json = json.dumps(
+            _build_grounding_payload(finding, language),
+            ensure_ascii=False,
+        )
+        messages = [
+            {"role": "system", "content": _SYSTEM_PROMPT},
+            {"role": "user", "content": f"Verified finding facts:\n{grounding_json}"},
+        ]
+
+        raw_content, latency_ms, prompt_toks, comp_toks, err_code, call_status = (
+            await self._run_chat_completion(messages=messages, max_tokens=700)
+        )
+        if raw_content is None:
             return None, self._usage_record(
-                latency_ms=int((time.monotonic() - started) * 1000),
-                status="error",
-                error_code="unexpected_adapter_error",
+                latency_ms=latency_ms,
+                status=call_status,
+                prompt_tokens=prompt_toks,
+                completion_tokens=comp_toks,
+                error_code=err_code,
             )
+
+        guidance = _parse_guidance_json(raw_content, finding.category)
+        if guidance is None:
+            return None, self._usage_record(
+                latency_ms=latency_ms,
+                status="error",
+                prompt_tokens=prompt_toks,
+                completion_tokens=comp_toks,
+                error_code="malformed_llm_json",
+            )
+
+        return guidance, self._usage_record(
+            latency_ms=latency_ms,
+            status="ok",
+            prompt_tokens=prompt_toks,
+            completion_tokens=comp_toks,
+        )
+
+    async def generate_pre_spend_reflection(
+        self,
+        *,
+        transcript: str,
+        impact: PreSpendBudgetImpact,
+        assessment: PreSpendPrismAssessment | None,
+        language: str = "enhi",
+    ) -> tuple[str | None, AdapterUsageRecord]:
+        payload: dict[str, Any] = {
+            "target_language": _LANGUAGE_LABELS.get(language, language),
+            "user_thought": sanitize_text_for_storage(transcript),
+            "remaining_budget": paise_to_rupees_str(impact.monthly_budget_remaining_paise),
+            "proposed_spend": (
+                paise_to_rupees_str(impact.proposed_spend_paise)
+                if impact.proposed_spend_paise is not None
+                else None
+            ),
+            "remaining_after_spend": (
+                paise_to_rupees_str(impact.remaining_after_spend_paise)
+                if impact.remaining_after_spend_paise is not None
+                else None
+            ),
+            "pct_budget_consumed": impact.pct_budget_consumed_display,
+            "illustrative_10yr_opportunity_cost": (
+                paise_to_rupees_str(impact.illustrative_10yr_opportunity_cost_paise)
+                if impact.illustrative_10yr_opportunity_cost_paise is not None
+                else None
+            ),
+            "deterministic_summary": impact.deterministic_summary,
+            "prism_assessment": assessment.model_dump() if assessment else None,
+        }
+        messages = [
+            {"role": "system", "content": _PRE_SPEND_PROMPT},
+            {
+                "role": "user",
+                "content": f"Verified budget impact facts:\n{json.dumps(payload, ensure_ascii=False)}",
+            },
+        ]
+
+        raw_content, latency_ms, prompt_toks, comp_toks, err_code, call_status = (
+            await self._run_chat_completion(messages=messages, max_tokens=400)
+        )
+        if raw_content is None:
+            return None, self._usage_record(
+                latency_ms=latency_ms,
+                status=call_status,
+                prompt_tokens=prompt_toks,
+                completion_tokens=comp_toks,
+                error_code=err_code,
+            )
+
+        cleaned = _strip_code_fences(raw_content)
+        try:
+            parsed = json.loads(cleaned)
+        except json.JSONDecodeError:
+            parsed = None
+
+        if not isinstance(parsed, dict):
+            return None, self._usage_record(
+                latency_ms=latency_ms,
+                status="error",
+                prompt_tokens=prompt_toks,
+                completion_tokens=comp_toks,
+                error_code="malformed_llm_json",
+            )
+
+        guidance_text = sanitize_text_for_storage(
+            str(parsed.get("guidance_text") or "").strip()
+        )
+        if not guidance_text:
+            return None, self._usage_record(
+                latency_ms=latency_ms,
+                status="error",
+                prompt_tokens=prompt_toks,
+                completion_tokens=comp_toks,
+                error_code="empty_guidance_text",
+            )
+
+        return guidance_text, self._usage_record(
+            latency_ms=latency_ms,
+            status="ok",
+            prompt_tokens=prompt_toks,
+            completion_tokens=comp_toks,
+        )

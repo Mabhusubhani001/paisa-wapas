@@ -129,6 +129,42 @@ export interface ConfirmDraftResponse {
   telemetry: AdapterUsageRecord;
 }
 
+export interface PreSpendBudgetImpact {
+  rule_version: string;
+  monthly_budget_remaining_paise: number;
+  proposed_spend_paise: number | null;
+  spend_source: "explicit_override" | "transcript_parsed" | "not_detected";
+  remaining_after_spend_paise: number | null;
+  pct_budget_consumed_bps: number | null;
+  pct_budget_consumed_display: string | null;
+  is_recurring_emi: boolean;
+  illustrative_10yr_opportunity_cost_paise: number | null;
+  opportunity_cost_assumption_note: string | null;
+  deterministic_summary: string;
+}
+
+export interface PreSpendPrismAssessment {
+  should_pause_prob: number;
+  risk_level: "low_impact" | "consider_waiting" | "high_budget_strain";
+  risk_confidence: number;
+  recommended_pause_window: string;
+}
+
+export interface PreSpendResponse {
+  transcript: string;
+  detected_language: string;
+  proposed_spend_paise: number | null;
+  deterministic_budget_impact: PreSpendBudgetImpact;
+  prism_assessment: PreSpendPrismAssessment | null;
+  guidance_text: string;
+  audio_base64: string | null;
+  audio_mime_type: string | null;
+  fallback_used: boolean;
+  disclaimer: string;
+  telemetry: AdapterUsageRecord[];
+  latency_ms: number;
+}
+
 export interface HealthReadyResponse {
   status: "ready" | "not_ready";
   database_ready: boolean;
@@ -231,6 +267,21 @@ export async function auditUploadedDocument(params: {
   return (await res.json()) as AuditEnvelopeResponse;
 }
 
+/** Parse INR string into integer paise using string math (no floating-point drift). */
+export function parseRupeesInputToPaise(raw: string): number | null {
+  const cleaned = raw.replace(/[₹,\s]/g, "").trim();
+  if (!cleaned || !/^\d+(?:\.\d{1,2})?$/.test(cleaned)) {
+    return null;
+  }
+  const [wholePart, fracPart = ""] = cleaned.split(".");
+  const rupees = Number.parseInt(wholePart, 10);
+  const paise = Number.parseInt(fracPart.padEnd(2, "0"), 10);
+  if (!Number.isSafeInteger(rupees) || !Number.isSafeInteger(paise)) {
+    return null;
+  }
+  return rupees * 100 + paise;
+}
+
 export async function clearAuditSession(sessionId: string): Promise<void> {
   const res = await fetch(`${API_BASE}/api/sessions/${encodeURIComponent(sessionId)}`, {
     method: "DELETE",
@@ -238,4 +289,38 @@ export async function clearAuditSession(sessionId: string): Promise<void> {
   if (!res.ok && res.status !== 404) {
     throw new Error(await parseErrorMessage(res));
   }
+}
+
+export async function submitPreSpendPause(params: {
+  audioBlob?: Blob | null;
+  textInput: string;
+  monthlyBudgetRemainingPaise: number;
+  language: string;
+  consentAcknowledged: boolean;
+  isRecurringEmi?: boolean | null;
+}): Promise<PreSpendResponse> {
+  const formData = new FormData();
+  formData.append("consent_acknowledged", String(params.consentAcknowledged));
+  formData.append(
+    "monthly_budget_remaining_paise",
+    String(Math.trunc(params.monthlyBudgetRemainingPaise))
+  );
+  formData.append("text_input", params.textInput);
+  formData.append("language", params.language);
+  if (params.isRecurringEmi !== null && params.isRecurringEmi !== undefined) {
+    formData.append("is_recurring_emi", String(params.isRecurringEmi));
+  }
+  if (params.audioBlob) {
+    const ext = params.audioBlob.type.includes("mp4") ? "mp4" : "webm";
+    formData.append("audio", params.audioBlob, `pause_clip.${ext}`);
+  }
+
+  const res = await fetch(`${API_BASE}/api/voice/pre-spend-pause`, {
+    method: "POST",
+    body: formData,
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res));
+  }
+  return (await res.json()) as PreSpendResponse;
 }

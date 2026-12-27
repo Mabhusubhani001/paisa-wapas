@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  Mic,
+  Receipt,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+} from "lucide-react";
 import {
   auditUploadedDocument,
   checkBackendReady,
@@ -16,8 +24,10 @@ import {
 } from "@/lib/api";
 import { ConsentUploadPanel } from "@/components/ConsentUploadPanel";
 import { FindingCard } from "@/components/FindingCard";
+import { PreSpendAssistant } from "@/components/PreSpendAssistant";
 
 export function AuditWorkspace() {
+  const [activeTab, setActiveTab] = useState<"audit" | "pre_spend">("audit");
   const [backendStatus, setBackendStatus] = useState<HealthReadyResponse | null>(null);
   const [envelope, setEnvelope] = useState<AuditEnvelopeResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -162,26 +172,77 @@ export function AuditWorkspace() {
       </header>
 
       <main id="main-content" className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
-        <div className="max-w-2xl">
-          <h1 className="text-2xl font-semibold tracking-tight text-[#0F172A] sm:text-3xl">
-            Spot recurring debits and verify every rupee with deterministic math
-          </h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#475569] sm:text-base">
-            PaisaWapas separates document extraction from pure Python arithmetic—no
-            LLM guesses rupee totals, and every observation stays linked to its exact
-            statement row.
-          </p>
+        <div
+          role="tablist"
+          aria-label="PaisaWapas workspace modes"
+          className="inline-flex w-full flex-wrap gap-2 rounded-xl border border-[#E2E8F0] bg-white p-1.5 sm:w-auto"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "audit"}
+            onClick={() => setActiveTab("audit")}
+            className={`inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] sm:flex-none ${
+              activeTab === "audit"
+                ? "bg-[#0F766E] text-white"
+                : "text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+            }`}
+          >
+            <Receipt className="h-4 w-4" aria-hidden="true" />
+            <span>Statement &amp; Bill Auditor</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "pre_spend"}
+            onClick={() => setActiveTab("pre_spend")}
+            className={`inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] sm:flex-none ${
+              activeTab === "pre_spend"
+                ? "bg-[#0F766E] text-white"
+                : "text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+            }`}
+          >
+            <Mic className="h-4 w-4" aria-hidden="true" />
+            <span>Pre-Spend Pause Assistant</span>
+          </button>
         </div>
 
-        <ConsentUploadPanel
-          isLoading={isLoading}
-          activeDemoPack={activeDemoPack}
-          errorMessage={errorMessage}
-          includeAiDemo={includeAiDemo}
-          onToggleIncludeAiDemo={setIncludeAiDemo}
-          onRunDemo={handleRunDemo}
-          onUploadFile={handleUploadFile}
-        />
+        {activeTab === "pre_spend" ? (
+          <>
+            <div className="max-w-2xl">
+              <h1 className="text-2xl font-semibold tracking-tight text-[#0F172A] sm:text-3xl">
+                Pause before you pay—hear your budget impact in your language
+              </h1>
+              <p className="mt-2 text-sm leading-relaxed text-[#475569] sm:text-base">
+                Speak or type a planned expense to see exact remaining runway and 10-year
+                opportunity cost with Sarvam Saaras, Prism, 105B, and Bulbul.
+              </p>
+            </div>
+            <PreSpendAssistant />
+          </>
+        ) : (
+          <>
+            <div className="max-w-2xl">
+              <h1 className="text-2xl font-semibold tracking-tight text-[#0F172A] sm:text-3xl">
+                Spot recurring debits and verify every rupee with deterministic math
+              </h1>
+              <p className="mt-2 text-sm leading-relaxed text-[#475569] sm:text-base">
+                PaisaWapas separates document extraction from pure Python arithmetic—no
+                LLM guesses rupee totals, and every observation stays linked to its exact
+                statement row.
+              </p>
+            </div>
+
+            <ConsentUploadPanel
+              isLoading={isLoading}
+              activeDemoPack={activeDemoPack}
+              errorMessage={errorMessage}
+              includeAiDemo={includeAiDemo}
+              onToggleIncludeAiDemo={setIncludeAiDemo}
+              onRunDemo={handleRunDemo}
+              onUploadFile={handleUploadFile}
+            />
 
         {sessionNotice ? (
           <div
@@ -390,6 +451,8 @@ export function AuditWorkspace() {
             </footer>
           </section>
         ) : null}
+          </>
+        )}
       </main>
     </div>
   );

@@ -12,6 +12,7 @@ from sarvamai.core.api_error import ApiError
 from backend.privacy.redactor import sanitize_text_for_storage
 from backend.schemas.audit import AuditFinding, PrismTriageResult
 from backend.schemas.telemetry import AdapterUsageRecord
+from backend.schemas.voice import PreSpendBudgetImpact, PreSpendPrismAssessment
 
 PRISM_MODEL_NAME = "sarvam-prism"
 ROUTING_FORMULA_VERSION = "routing_v1"
@@ -40,6 +41,44 @@ _VALID_ACTIONS = frozenset(
         "keep_or_ignore",
     }
 )
+
+_VALID_PRE_SPEND_RISK = frozenset(
+    {"low_impact", "consider_waiting", "high_budget_strain"}
+)
+
+_PRE_SPEND_QUESTIONS: dict[str, Any] = {
+    "should_pause": {
+        "type": "noul",
+        "instructions": (
+            "Should an Indian household user pause and reconsider before making this planned "
+            "discretionary purchase or EMI commitment right now?"
+        ),
+        "criteria": {
+            "true": "Consumes a large share of remaining budget, adds recurring EMI pressure, or appears discretionary/impulsive",
+            "false": "Small routine amount with comfortable remaining monthly budget",
+        },
+    },
+    "risk_level": {
+        "type": "choice",
+        "instructions": "Which budget impact category best fits this proposed spend?",
+        "criteria": {
+            "low_impact": "Minor expense well within remaining monthly budget",
+            "consider_waiting": "Noticeable discretionary expense worth waiting 24 hours on",
+            "high_budget_strain": "Consumes most/all remaining budget or adds risky monthly EMI load",
+            "other": "Unclear or missing spend details",
+        },
+    },
+    "pause_window": {
+        "type": "score",
+        "instructions": "Recommend a voluntary reflection window before proceeding.",
+        "criteria": [
+            "proceed_if_needed",
+            "sleep_24h",
+            "wait_next_paycheck",
+            "skip_purchase",
+        ],
+    },
+}
 
 # Static question definitions (untrusted finding text only ever enters `state`).
 _TRIAGE_QUESTIONS: dict[str, Any] = {
@@ -185,19 +224,15 @@ class SarvamPrismAdapter:
             error_code=error_code,
         )
 
-    async def triage_finding(
+    async def _run_decisions(
         self,
-        finding: AuditFinding,
-    ) -> tuple[PrismTriageResult | None, AdapterUsageRecord]:
+        *,
+        state: dict[str, Any],
+        questions: dict[str, Any],
+    ) -> tuple[dict[str, Any] | None, int, int | None, int | None, str | None, Literal["ok", "timeout", "error"]]:
         started = time.monotonic()
         if not self._api_key or self._api_key == "your_sarvam_api_key_here":
-            return None, self._usage_record(
-                latency_ms=int((time.monotonic() - started) * 1000),
-                status="error",
-                error_code="missing_api_key",
-            )
-
-        state = _build_sanitized_state(finding)
+            return None, int((time.monotonic() - started) * 1000), None, None, "missing_api_key", "error"
 
         try:
             async with httpx.AsyncClient(timeout=self._timeout) as http_client:
@@ -212,7 +247,7 @@ class SarvamPrismAdapter:
                         response = await client.decisions.create(
                             model=PRISM_MODEL_NAME,
                             state=state,
-                            questions=_TRIAGE_QUESTIONS,
+                            questions=questions,
                         )
                         break
                     except ApiError as api_err:
@@ -223,80 +258,157 @@ class SarvamPrismAdapter:
 
                 latency_ms = int((time.monotonic() - started) * 1000)
                 if response is None or not getattr(response, "answers", None):
-                    return None, self._usage_record(
-                        latency_ms=latency_ms,
-                        status="error",
-                        error_code="empty_prism_response",
-                    )
+                    return None, latency_ms, None, None, "empty_prism_response", "error"
 
                 usage_obj = getattr(response, "usage", None)
                 input_tokens = getattr(usage_obj, "input_tokens", None)
                 output_tokens = getattr(usage_obj, "output_tokens", 0)
-
-                answers = response.answers
-                noul_ans = answers.get("is_recoverable")
-                choice_ans = answers.get("recommended_action")
-                score_ans = answers.get("urgency")
-
-                if noul_ans is None or choice_ans is None or score_ans is None:
-                    return None, self._usage_record(
-                        latency_ms=latency_ms,
-                        status="error",
-                        input_tokens=input_tokens,
-                        output_tokens=output_tokens,
-                        error_code="missing_question_answers",
-                    )
-
-                is_rec_prob = float(getattr(noul_ans, "noul", 0.0))
-                raw_choice = str(getattr(choice_ans, "choice", "other"))
-                probs = getattr(choice_ans, "probabilities", {}) or {}
-                # Threshold strictly on top probability, NOT rescaled confidence.
-                action_prob = float(probs.get(raw_choice, 0.0))
-
-                mapped_action, routing_score, bucket = compute_routing_decision(
-                    is_recoverable_prob=is_rec_prob,
-                    action_prob=action_prob,
-                    raw_action=raw_choice,
-                    high_threshold=self._high_threshold,
-                    mid_threshold=self._mid_threshold,
-                )
-
-                raw_score = float(getattr(score_ans, "score", 1.0))
-                legend = getattr(score_ans, "legend", {}) or {}
-                urgency_label = str(legend.get(str(round(raw_score)), "review_soon"))
-
-                triage = PrismTriageResult(
-                    is_recoverable_prob=round(is_rec_prob, 6),
-                    recommended_action=mapped_action,
-                    action_confidence=round(action_prob, 6),
-                    urgency_score=urgency_label,
-                    routing_score=routing_score,
-                    routing_formula_version=ROUTING_FORMULA_VERSION,
-                    routing_bucket=bucket,
-                )
-                return triage, self._usage_record(
-                    latency_ms=latency_ms,
-                    status="ok",
-                    input_tokens=input_tokens,
-                    output_tokens=output_tokens,
-                )
+                return response.answers, latency_ms, input_tokens, output_tokens, None, "ok"
 
         except (httpx.TimeoutException, asyncio.TimeoutError):
-            return None, self._usage_record(
-                latency_ms=int((time.monotonic() - started) * 1000),
-                status="timeout",
-                error_code="timeout",
-            )
+            return None, int((time.monotonic() - started) * 1000), None, None, "timeout", "timeout"
         except ApiError as api_err:
             code = f"http_{api_err.status_code}" if api_err.status_code else "api_error"
-            return None, self._usage_record(
-                latency_ms=int((time.monotonic() - started) * 1000),
-                status="error",
-                error_code=code,
-            )
+            return None, int((time.monotonic() - started) * 1000), None, None, code, "error"
         except Exception:
+            return None, int((time.monotonic() - started) * 1000), None, None, "unexpected_adapter_error", "error"
+
+    async def triage_finding(
+        self,
+        finding: AuditFinding,
+    ) -> tuple[PrismTriageResult | None, AdapterUsageRecord]:
+        state = _build_sanitized_state(finding)
+        answers, latency_ms, input_tokens, output_tokens, err_code, call_status = (
+            await self._run_decisions(state=state, questions=_TRIAGE_QUESTIONS)
+        )
+        if answers is None:
             return None, self._usage_record(
-                latency_ms=int((time.monotonic() - started) * 1000),
-                status="error",
-                error_code="unexpected_adapter_error",
+                latency_ms=latency_ms,
+                status=call_status,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                error_code=err_code,
             )
+
+        noul_ans = answers.get("is_recoverable")
+        choice_ans = answers.get("recommended_action")
+        score_ans = answers.get("urgency")
+
+        if noul_ans is None or choice_ans is None or score_ans is None:
+            return None, self._usage_record(
+                latency_ms=latency_ms,
+                status="error",
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                error_code="missing_question_answers",
+            )
+
+        is_rec_prob = float(getattr(noul_ans, "noul", 0.0))
+        raw_choice = str(getattr(choice_ans, "choice", "other"))
+        probs = getattr(choice_ans, "probabilities", {}) or {}
+        # Threshold strictly on top probability, NOT rescaled confidence.
+        action_prob = float(probs.get(raw_choice, 0.0))
+
+        mapped_action, routing_score, bucket = compute_routing_decision(
+            is_recoverable_prob=is_rec_prob,
+            action_prob=action_prob,
+            raw_action=raw_choice,
+            high_threshold=self._high_threshold,
+            mid_threshold=self._mid_threshold,
+        )
+
+        raw_score = float(getattr(score_ans, "score", 1.0))
+        legend = getattr(score_ans, "legend", {}) or {}
+        urgency_label = str(legend.get(str(round(raw_score)), "review_soon"))
+
+        triage = PrismTriageResult(
+            is_recoverable_prob=round(is_rec_prob, 6),
+            recommended_action=mapped_action,
+            action_confidence=round(action_prob, 6),
+            urgency_score=urgency_label,
+            routing_score=routing_score,
+            routing_formula_version=ROUTING_FORMULA_VERSION,
+            routing_bucket=bucket,
+        )
+        return triage, self._usage_record(
+            latency_ms=latency_ms,
+            status="ok",
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+        )
+
+    async def triage_pre_spend(
+        self,
+        *,
+        transcript: str,
+        impact: PreSpendBudgetImpact,
+        language: str = "enhi",
+    ) -> tuple[PreSpendPrismAssessment | None, AdapterUsageRecord]:
+        state = {
+            "language": language,
+            "user_query": sanitize_text_for_storage(transcript),
+            "monthly_budget_remaining_paise": impact.monthly_budget_remaining_paise,
+            "proposed_spend_paise": impact.proposed_spend_paise,
+            "remaining_after_spend_paise": impact.remaining_after_spend_paise,
+            "pct_budget_consumed": impact.pct_budget_consumed_display,
+            "is_recurring_emi": impact.is_recurring_emi,
+            "deterministic_summary": impact.deterministic_summary,
+        }
+        answers, latency_ms, input_tokens, output_tokens, err_code, call_status = (
+            await self._run_decisions(state=state, questions=_PRE_SPEND_QUESTIONS)
+        )
+        if answers is None:
+            return None, self._usage_record(
+                latency_ms=latency_ms,
+                status=call_status,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                error_code=err_code,
+            )
+
+        pause_ans = answers.get("should_pause")
+        risk_ans = answers.get("risk_level")
+        window_ans = answers.get("pause_window")
+        if pause_ans is None or risk_ans is None or window_ans is None:
+            return None, self._usage_record(
+                latency_ms=latency_ms,
+                status="error",
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                error_code="missing_question_answers",
+            )
+
+        should_pause_prob = max(0.0, min(1.0, float(getattr(pause_ans, "noul", 0.0))))
+        raw_risk = str(getattr(risk_ans, "choice", "consider_waiting"))
+        probs = getattr(risk_ans, "probabilities", {}) or {}
+        risk_conf = max(0.0, min(1.0, float(probs.get(raw_risk, 0.0))))
+
+        if raw_risk not in _VALID_PRE_SPEND_RISK:
+            risk_level = (
+                "high_budget_strain"
+                if should_pause_prob >= 0.75
+                else "consider_waiting"
+                if should_pause_prob >= 0.45
+                else "low_impact"
+            )
+        else:
+            risk_level = raw_risk  # type: ignore[assignment]
+
+        raw_score = float(getattr(window_ans, "score", 1.0))
+        legend = getattr(window_ans, "legend", {}) or {}
+        window_label = str(legend.get(str(round(raw_score)), "sleep_24h"))
+
+        return (
+            PreSpendPrismAssessment(
+                should_pause_prob=round(should_pause_prob, 6),
+                risk_level=risk_level,
+                risk_confidence=round(risk_conf, 6),
+                recommended_pause_window=window_label,
+            ),
+            self._usage_record(
+                latency_ms=latency_ms,
+                status="ok",
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+            ),
+        )
