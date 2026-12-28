@@ -1,0 +1,28 @@
+# Python & Local Venvs
+.venv/
+backend/.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Secrets & Databases
+.env
+.env.*
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+
+# Frontend
+frontend/
+node_modules/
+
+# Agent metadata
+.agents/
+.claude/
+AGENTS.md
+skills-lock.json

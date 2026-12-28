@@ -32,8 +32,13 @@ from backend.schemas.audit import (
 )
 from backend.schemas.common import RedactionCheckStatus
 from backend.schemas.extraction import ExtractedDocument
-from backend.schemas.telemetry import AdapterUsageRecord
-from backend.schemas.voice import PreSpendResponse
+from backend.schemas.telemetry import (
+    AdapterUsageRecord,
+    ProductTelemetryAggregate,
+    TelemetryLogEntry,
+    TelemetrySummaryResponse,
+)
+from backend.schemas.voice import AudioBriefResponse, PreSpendResponse
 
 
 def compute_summary_metrics(findings: list[AuditFinding]) -> AuditSummaryMetrics:
@@ -421,14 +426,16 @@ PRE_SPEND_DISCLAIMER = (
 )
 
 
-async def _log_voice_telemetry(
+async def _insert_telemetry_records(
     db_path: str,
+    session_id: str | None,
     records: list[AdapterUsageRecord],
 ) -> None:
     if not records:
         return
     now_iso = datetime.now(timezone.utc).isoformat()
     async with aiosqlite.connect(db_path) as db:
+        await db.execute("PRAGMA foreign_keys = ON;")
         for rec in records:
             await db.execute(
                 """
@@ -439,7 +446,7 @@ async def _log_voice_telemetry(
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    None,
+                    session_id,
                     rec.sarvam_product,
                     rec.model_name,
                     rec.latency_ms,
@@ -453,6 +460,160 @@ async def _log_voice_telemetry(
                 ),
             )
         await db.commit()
+
+
+def _build_deterministic_audio_brief_fallback(session: AuditSessionResponse) -> str:
+    s = session.summary_metrics
+    parts = [
+        f"PaisaWapas found {s.finding_count} reviewable item(s) in your {session.doc_type.replace('_', ' ')}."
+    ]
+    if s.one_time_observed_total_paise > 0:
+        parts.append(
+            f"Observed one-time bill, fee, or unit-price total is {paise_to_rupees_str(s.one_time_observed_total_paise)}."
+        )
+    if s.recurring_cycle_total_paise > 0:
+        parts.append(
+            f"Observed recurring cycle debits total {paise_to_rupees_str(s.recurring_cycle_total_paise)}, "
+            f"or {paise_to_rupees_str(s.annualised_estimate_total_paise)} annualised."
+        )
+    if any(f.category == "pharma_comparison" for f in session.findings):
+        parts.append(
+            "For medicine price comparisons, always consult your doctor or licensed pharmacist before changing any medicine."
+        )
+    return " ".join(parts)
+
+
+async def generate_session_audio_brief(
+    *,
+    db_path: str,
+    session_id: str,
+    language: str,
+    llm_adapter: LLMGuidanceProtocol | None,
+    tts_adapter: TTSProtocol | None,
+) -> AudioBriefResponse | None:
+    """Generate a vernacular Bulbul audio brief summarizing one audit session."""
+    session = await get_audit_session(db_path, session_id)
+    if session is None:
+        return None
+
+    telemetry: list[AdapterUsageRecord] = []
+    fallback_used = False
+    brief_text: str | None = None
+
+    if llm_adapter is not None:
+        brief_text, llm_usage = await llm_adapter.generate_audio_brief(
+            session=session,
+            language=language,
+        )
+        telemetry.append(llm_usage)
+
+    if not brief_text:
+        fallback_used = True
+        brief_text = _build_deterministic_audio_brief_fallback(session)
+
+    audio_b64: str | None = None
+    audio_mime: str | None = None
+    if tts_adapter is not None:
+        tts_res, tts_usage = await tts_adapter.synthesize_speech(
+            brief_text,
+            language_code=language,
+        )
+        telemetry.append(tts_usage)
+        if tts_res is not None:
+            audio_b64 = tts_res.audio_base64
+            audio_mime = tts_res.mime_type
+        else:
+            fallback_used = True
+    else:
+        fallback_used = True
+
+    await _insert_telemetry_records(db_path, session_id, telemetry)
+
+    return AudioBriefResponse(
+        session_id=session_id,
+        language=language,
+        brief_text=brief_text,
+        audio_base64=audio_b64,
+        audio_mime_type=audio_mime,
+        fallback_used=fallback_used,
+        disclaimer=(
+            "Vernacular audio brief for review only — verify figures against your statement or bill. "
+            "Medicine comparisons require doctor/pharmacist advice."
+        ),
+        telemetry=telemetry,
+    )
+
+
+async def get_recent_telemetry(db_path: str, *, limit: int = 30) -> TelemetrySummaryResponse:
+    """Read aggregated telemetry metrics and recent non-PII adapter logs."""
+    safe_limit = max(1, min(100, limit))
+    async with aiosqlite.connect(db_path) as db:
+        async with db.execute(
+            """
+            SELECT sarvam_product,
+                   COUNT(*) AS calls,
+                   SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok_calls,
+                   CAST(ROUND(AVG(latency_ms)) AS INTEGER) AS avg_latency_ms,
+                   SUM(COALESCE(estimated_cost_paise, 0)) AS cost_paise
+            FROM telemetry_logs
+            GROUP BY sarvam_product
+            """
+        ) as agg_cur:
+            agg_rows = await agg_cur.fetchall()
+
+        async with db.execute(
+            """
+            SELECT id, session_id, sarvam_product, model_name, latency_ms,
+                   usage_source, input_units, output_units,
+                   estimated_cost_paise, status, error_code, created_at
+            FROM telemetry_logs
+            ORDER BY id DESC
+            LIMIT ?
+            """,
+            (safe_limit,),
+        ) as log_cur:
+            log_rows = await log_cur.fetchall()
+
+    by_product: dict[str, ProductTelemetryAggregate] = {}
+    total_calls = 0
+    total_cost = 0
+    for row in agg_rows:
+        calls = int(row[1] or 0)
+        ok_calls = int(row[2] or 0)
+        avg_lat = int(row[3] or 0)
+        cost = int(row[4] or 0)
+        by_product[str(row[0])] = ProductTelemetryAggregate(
+            calls=calls,
+            ok_calls=ok_calls,
+            avg_latency_ms=avg_lat,
+            estimated_cost_paise=cost,
+        )
+        total_calls += calls
+        total_cost += cost
+
+    recent_logs = [
+        TelemetryLogEntry(
+            id=int(r[0]),
+            session_id=r[1],
+            sarvam_product=r[2],
+            model_name=r[3],
+            latency_ms=int(r[4]),
+            usage_source=r[5],
+            input_units=r[6],
+            output_units=r[7],
+            estimated_cost_paise=r[8],
+            status=r[9],
+            error_code=r[10],
+            created_at=r[11],
+        )
+        for r in log_rows
+    ]
+    return TelemetrySummaryResponse(
+        total_calls=total_calls,
+        total_estimated_cost_paise=total_cost,
+        by_product=by_product,
+        recent_logs=recent_logs,
+    )
 
 
 async def run_pre_spend_pause(
@@ -551,7 +712,7 @@ async def run_pre_spend_pause(
         else:
             fallback_used = True
 
-    await _log_voice_telemetry(settings.database_path, telemetry)
+    await _insert_telemetry_records(settings.database_path, None, telemetry)
 
     return PreSpendResponse(
         transcript=transcript,

@@ -1,7 +1,12 @@
 """Python Protocols for swappable, independently testable Sarvam adapters."""
 
 from typing import Literal, Protocol
-from backend.schemas.audit import AuditFinding, PrismTriageResult, RecoveryGuidance
+from backend.schemas.audit import (
+    AuditFinding,
+    AuditSessionResponse,
+    PrismTriageResult,
+    RecoveryGuidance,
+)
 from backend.schemas.extraction import ExtractedDocument
 from backend.schemas.telemetry import AdapterUsageRecord
 from backend.schemas.voice import (
@@ -75,6 +80,15 @@ class LLMGuidanceProtocol(Protocol):
         language: str = "enhi",
     ) -> tuple[str | None, AdapterUsageRecord]:
         """Generate a short vernacular pre-spend reflection grounded in deterministic numbers."""
+        ...
+
+    async def generate_audio_brief(
+        self,
+        *,
+        session: AuditSessionResponse,
+        language: str = "enhi",
+    ) -> tuple[str | None, AdapterUsageRecord]:
+        """Generate a short vernacular family audio brief summarizing deterministic audit totals."""
         ...
 
 

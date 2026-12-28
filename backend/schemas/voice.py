@@ -63,3 +63,16 @@ class PreSpendResponse(BaseModel):
     disclaimer: str
     telemetry: list[AdapterUsageRecord] = Field(default_factory=list)
     latency_ms: int
+
+
+class AudioBriefResponse(BaseModel):
+    """Vernacular Family Audio Brief response for an audit session."""
+
+    session_id: str
+    language: str
+    brief_text: str
+    audio_base64: str | None = None
+    audio_mime_type: str | None = None
+    fallback_used: bool = False
+    disclaimer: str
+    telemetry: list[AdapterUsageRecord] = Field(default_factory=list)

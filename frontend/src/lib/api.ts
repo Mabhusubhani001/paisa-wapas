@@ -165,6 +165,46 @@ export interface PreSpendResponse {
   latency_ms: number;
 }
 
+export interface AudioBriefResponse {
+  session_id: string;
+  language: string;
+  brief_text: string;
+  audio_base64: string | null;
+  audio_mime_type: string | null;
+  fallback_used: boolean;
+  disclaimer: string;
+  telemetry: AdapterUsageRecord[];
+}
+
+export interface TelemetryLogEntry {
+  id: number;
+  session_id: string | null;
+  sarvam_product: "doc_ai" | "prism" | "105b" | "saaras" | "bulbul";
+  model_name: string;
+  latency_ms: number;
+  usage_source: "provider_reported" | "local_estimate";
+  input_units: number | null;
+  output_units: number | null;
+  estimated_cost_paise: number | null;
+  status: "ok" | "timeout" | "error" | "fallback";
+  error_code: string | null;
+  created_at: string;
+}
+
+export interface ProductTelemetryAggregate {
+  calls: number;
+  ok_calls: number;
+  avg_latency_ms: number;
+  estimated_cost_paise: number;
+}
+
+export interface TelemetrySummaryResponse {
+  total_calls: number;
+  total_estimated_cost_paise: number;
+  by_product: Record<string, ProductTelemetryAggregate>;
+  recent_logs: TelemetryLogEntry[];
+}
+
 export interface HealthReadyResponse {
   status: "ready" | "not_ready";
   database_ready: boolean;
@@ -323,4 +363,32 @@ export async function submitPreSpendPause(params: {
     throw new Error(await parseErrorMessage(res));
   }
   return (await res.json()) as PreSpendResponse;
+}
+
+export async function generateSessionAudioBrief(
+  sessionId: string,
+  language = "enhi"
+): Promise<AudioBriefResponse> {
+  const res = await fetch(
+    `${API_BASE}/api/sessions/${encodeURIComponent(sessionId)}/audio-brief`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ language }),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res));
+  }
+  return (await res.json()) as AudioBriefResponse;
+}
+
+export async function fetchRecentTelemetry(limit = 30): Promise<TelemetrySummaryResponse> {
+  const res = await fetch(`${API_BASE}/api/telemetry?limit=${limit}`, {
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res));
+  }
+  return (await res.json()) as TelemetrySummaryResponse;
 }

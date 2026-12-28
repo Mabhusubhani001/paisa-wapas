@@ -51,4 +51,35 @@
   1. Call `sarvamai` directly inside FastAPI route handlers.
   2. Wrap each Sarvam product behind a Python `Protocol` in `backend/sarvam/adapters/` with timeouts, failure fallback, and explicit `provider_reported` vs. `local_estimate` telemetry; store Prism thresholds (`0.90`, `0.50`) as configurable hypotheses (`PRISM_HIGH_THRESHOLD`, `PRISM_MID_THRESHOLD`) pending empirical evaluation in `eval_prism.py`.
 - **Consequences:** Enables deterministic failure simulation tests without network calls and keeps AI triage clearly separated from deterministic math.
-- **Validation Status:** `DocumentAIProtocol` verified via `test_audit_api.py`; remaining 4 adapters scheduled in Milestones 3–4.
+- **Validation Status:** All 5 protocol adapters (`DocumentAIProtocol`, `PrismProtocol`, `LLMGuidanceProtocol`, `STTProtocol`, `TTSProtocol`) implemented and verified against mocked failure simulations, live Sarvam endpoints, and `eval_prism.py --live`.
+
+---
+
+## ADR-006: Schema-Routing Auto-Classification (`doc_type="auto"`)
+- **Context:** Requiring users to select `bank_statement` vs `pharmacy_bill` vs `kirana_bill` before uploading caused misrouted schemas (e.g., uploading a receipt photo under the default statement option yielded 0 line items).
+- **Alternatives:**
+  1. Keep strict manual dropdown selection.
+  2. Default to `doc_type="auto"` using `doc_ai.classify` to route into the transaction vs. itemized-invoice extraction schema, while retaining manual override in the selector.
+- **Chosen Approach:** Option 2 (`backend/sarvam/adapters/doc_ai_adapter.py`).
+- **Consequences:** Eliminates upload friction and wrong-schema silent zeroes on real household receipts; adds one `classify` poll step before `extract`.
+- **Validation Status:** Verified across 3/3 checked-in synthetic PDFs (`eval_extraction.py --live`) and real uploaded bill photos.
+
+---
+
+## ADR-007: Voluntary Pre-Spend Pause Assistant with Seamless Text Fallback
+- **Context:** A browser PWA cannot technically intercept or block external UPI, card, or banking apps (`GPay`, `PhonePe`, `Paytm`), and browser mic access may be denied or unavailable.
+- **Alternatives:**
+  1. Voice-only modal claiming payment interruption.
+  2. Dual-input (`MediaRecorder` <= 25s clip + instant text fallback) framed strictly as a voluntary reflection tool, pairing deterministic integer-paise runway math with `Prism`, `105B`, and `Bulbul`.
+- **Consequences:** Preserves 100% regulatory/product honesty, guarantees graceful fallback when mic or voice models fail, and fits REST STT 30-second limits cleanly.
+- **Validation Status:** Verified via `backend/tests/unit/test_pre_spend_engine.py`, `test_stt_tts_adapters.py`, `test_voice_api.py`, and live `Saaras`/`Prism`/`105B`/`Bulbul` checks.
+
+---
+
+## ADR-008: Native-Script + English Loanword Prompts for `enhi` Hinglish TTS
+- **Context:** Live `105B` + `Bulbul` smoke testing revealed that passing `target_language="enhi"` without explicit script guidance caused `105B` to occasionally drift to Marathi on English inputs, while pure Romanized Hinglish degrades `Bulbul v4-flash` pronunciation.
+- **Alternatives:**
+  1. Pass bare `"enhi"` code directly in LLM JSON payloads.
+  2. Map language codes via explicit `_LANGUAGE_LABELS` instructing Devanagari Hindi + everyday Latin English finance terms (`budget`, `UPI`, `EMI`, `SIP`) for `enhi`.
+- **Consequences:** Consistent Hinglish output with clean `simran_enhi_customer` synthesis.
+- **Validation Status:** Live-verified via `run_pre_spend_pause` smoke check (`105B` + `Bulbul v4-flash`).

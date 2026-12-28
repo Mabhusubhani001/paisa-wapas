@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
+  Activity,
   ChevronDown,
   ChevronUp,
   Mic,
@@ -9,13 +10,16 @@ import {
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  Volume2,
 } from "lucide-react";
 import {
   auditUploadedDocument,
   checkBackendReady,
   clearAuditSession,
   formatPaiseINR,
+  generateSessionAudioBrief,
   runSyntheticDemo,
+  type AudioBriefResponse,
   type AuditEnvelopeResponse,
   type ConfirmDraftResponse,
   type DemoPackId,
@@ -25,6 +29,7 @@ import {
 import { ConsentUploadPanel } from "@/components/ConsentUploadPanel";
 import { FindingCard } from "@/components/FindingCard";
 import { PreSpendAssistant } from "@/components/PreSpendAssistant";
+import { TelemetryDrawer } from "@/components/TelemetryDrawer";
 
 export function AuditWorkspace() {
   const [activeTab, setActiveTab] = useState<"audit" | "pre_spend">("audit");
@@ -36,6 +41,11 @@ export function AuditWorkspace() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
+  const [telemetryOpen, setTelemetryOpen] = useState(false);
+  const [briefLanguage, setBriefLanguage] = useState("enhi");
+  const [briefLoading, setBriefLoading] = useState(false);
+  const [audioBrief, setAudioBrief] = useState<AudioBriefResponse | null>(null);
+  const handleCloseTelemetry = useCallback(() => setTelemetryOpen(false), []);
 
   useEffect(() => {
     let active = true;
@@ -53,6 +63,7 @@ export function AuditWorkspace() {
     setErrorMessage(null);
     setSessionNotice(null);
     setShowPreview(false);
+    setAudioBrief(null);
     try {
       const result = await runSyntheticDemo(packId, includeAiDemo);
       setEnvelope(result);
@@ -74,6 +85,7 @@ export function AuditWorkspace() {
     setErrorMessage(null);
     setSessionNotice(null);
     setShowPreview(false);
+    setAudioBrief(null);
     try {
       const result = await auditUploadedDocument(params);
       setEnvelope(result);
@@ -92,11 +104,34 @@ export function AuditWorkspace() {
     try {
       await clearAuditSession(currentId);
       setEnvelope(null);
+      setAudioBrief(null);
       setSessionNotice("Session data deleted from local storage.");
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "Could not delete session.");
     } finally {
       setIsLoading(false);
+    }
+  }
+
+  async function handleGenerateAudioBrief() {
+    if (!envelope) return;
+    setBriefLoading(true);
+    setErrorMessage(null);
+    try {
+      const brief = await generateSessionAudioBrief(
+        envelope.session.session_id,
+        briefLanguage
+      );
+      setAudioBrief(brief);
+      setEnvelope((prev) =>
+        prev ? { ...prev, telemetry: [...prev.telemetry, ...brief.telemetry] } : prev
+      );
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Could not generate family audio brief."
+      );
+    } finally {
+      setBriefLoading(false);
     }
   }
 
@@ -155,6 +190,15 @@ export function AuditWorkspace() {
                 <span>{backendStatus.database_ready ? "API Ready" : "API Offline"}</span>
               </span>
             ) : null}
+
+            <button
+              type="button"
+              onClick={() => setTelemetryOpen(true)}
+              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-medium text-[#0F172A] transition-colors hover:border-[#0F766E] hover:text-[#0F766E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+            >
+              <Activity className="h-3.5 w-3.5 text-[#0F766E]" aria-hidden="true" />
+              <span>Telemetry</span>
+            </button>
 
             {session ? (
               <button
@@ -386,6 +430,64 @@ export function AuditWorkspace() {
               </div>
             ) : (
               <div className="space-y-3">
+                <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F172A]">
+                        <Volume2 className="h-4 w-4 text-[#0F766E]" aria-hidden="true" />
+                        <span>Family Audio Brief (Sarvam 105B + Bulbul)</span>
+                      </p>
+                      <p className="mt-0.5 text-xs text-[#475569]">
+                        Hear a plain-language summary of these exact audit figures in an Indian language.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        aria-label="Family audio brief language"
+                        value={briefLanguage}
+                        onChange={(e) => setBriefLanguage(e.target.value)}
+                        className="min-h-[44px] rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-xs text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                      >
+                        <option value="enhi">Hinglish</option>
+                        <option value="en-IN">English (India)</option>
+                        <option value="hi-IN">Hindi</option>
+                        <option value="te-IN">Telugu</option>
+                        <option value="ta-IN">Tamil</option>
+                        <option value="bn-IN">Bengali</option>
+                        <option value="mr-IN">Marathi</option>
+                        <option value="kn-IN">Kannada</option>
+                        <option value="gu-IN">Gujarati</option>
+                        <option value="pa-IN">Punjabi</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => void handleGenerateAudioBrief()}
+                        disabled={briefLoading}
+                        className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#0F766E] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0D625B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:opacity-60"
+                      >
+                        <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{briefLoading ? "Preparing Brief…" : "Listen to Brief"}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {audioBrief ? (
+                    <div className="mt-3 space-y-2 border-t border-[#E2E8F0] pt-3">
+                      <p className="text-xs leading-relaxed text-[#0F172A]">
+                        {audioBrief.brief_text}
+                      </p>
+                      {audioBrief.audio_base64 ? (
+                        <audio
+                          controls
+                          src={`data:${audioBrief.audio_mime_type || "audio/mpeg"};base64,${audioBrief.audio_base64}`}
+                          className="h-10 w-full"
+                        />
+                      ) : null}
+                      <p className="text-[11px] text-[#64748B]">{audioBrief.disclaimer}</p>
+                    </div>
+                  ) : null}
+                </div>
+
                 {session.findings.map((finding) => (
                   <FindingCard
                     key={finding.finding_id}
@@ -454,6 +556,7 @@ export function AuditWorkspace() {
           </>
         )}
       </main>
+      <TelemetryDrawer open={telemetryOpen} onClose={handleCloseTelemetry} />
     </div>
   );
 }

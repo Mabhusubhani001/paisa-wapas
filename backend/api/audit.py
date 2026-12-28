@@ -19,13 +19,16 @@ from backend.sarvam.gateway import (
     build_extracted_preview,
     confirm_finding_draft,
     delete_audit_session,
+    generate_session_audio_brief,
     get_audit_session,
+    get_recent_telemetry,
     get_session_telemetry,
     run_document_audit,
 )
 from backend.schemas.audit import AuditFinding, AuditSessionResponse
 from backend.schemas.extraction import ExtractedDocument
-from backend.schemas.telemetry import AdapterUsageRecord
+from backend.schemas.telemetry import AdapterUsageRecord, TelemetrySummaryResponse
+from backend.schemas.voice import AudioBriefResponse
 
 router = APIRouter(prefix="/api", tags=["audit"])
 
@@ -223,6 +226,44 @@ async def read_session(session_id: str) -> AuditSessionResponse:
             },
         )
     return session
+
+
+@router.get("/telemetry", response_model=TelemetrySummaryResponse)
+async def read_telemetry(limit: int = Query(30, ge=1, le=100)) -> TelemetrySummaryResponse:
+    """Return aggregated Sarvam AI telemetry and recent non-PII adapter logs."""
+    settings = get_settings()
+    return await get_recent_telemetry(settings.database_path, limit=limit)
+
+
+@router.post(
+    "/sessions/{session_id}/audio-brief",
+    response_model=AudioBriefResponse,
+)
+async def create_session_audio_brief(
+    request: Request,
+    session_id: str,
+    payload: ConfirmDraftRequest | None = None,
+) -> AudioBriefResponse:
+    """Generate a vernacular Family Audio Brief for an existing audit session."""
+    await request.app.state.rate_limiter.check(get_client_ip(request))
+    settings = get_settings()
+    lang = payload.language if payload else "enhi"
+    brief = await generate_session_audio_brief(
+        db_path=settings.database_path,
+        session_id=session_id,
+        language=lang,
+        llm_adapter=getattr(request.app.state, "llm_adapter", None),
+        tts_adapter=getattr(request.app.state, "tts_adapter", None),
+    )
+    if brief is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error_code": "session_not_found",
+                "message": "Session not found or expired.",
+            },
+        )
+    return brief
 
 
 @router.delete("/sessions/{session_id}")

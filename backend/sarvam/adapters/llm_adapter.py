@@ -12,7 +12,7 @@ from sarvamai.core.api_error import ApiError
 from backend.engine.money import paise_to_rupees_str
 from backend.engine.pharma_matcher import MANDATORY_PHARMA_DISCLAIMER
 from backend.privacy.redactor import sanitize_text_for_storage
-from backend.schemas.audit import AuditFinding, RecoveryGuidance
+from backend.schemas.audit import AuditFinding, AuditSessionResponse, RecoveryGuidance
 from backend.schemas.telemetry import AdapterUsageRecord
 from backend.schemas.voice import PreSpendBudgetImpact, PreSpendPrismAssessment
 
@@ -52,6 +52,16 @@ _LANGUAGE_LABELS: dict[str, str] = {
     "ml-IN": "Malayalam (Malayalam script)",
     "od-IN": "Odia (Odia script)",
 }
+
+_AUDIO_BRIEF_PROMPT = (
+    "You are PaisaWapas's family financial clarity assistant for Indian households. "
+    "Respond ONLY with a valid JSON object containing one key: 'brief_text' (string, 2-4 concise spoken-friendly sentences summarizing the audit). "
+    "STRICT RULES: "
+    "1) Quote ONLY the exact rupee totals and counts from the input JSON; never invent or alter amounts. "
+    "2) Clearly distinguish verified one-time discrepancies vs recurring patterns vs illustrative 10-year projections (say 'illustrative' / 'not guaranteed'). "
+    "3) If 'has_pharma_comparison' is true, include a brief reminder to consult a doctor or licensed pharmacist before changing medicines. "
+    "4) For Indian languages (hi-IN, te-IN, ta-IN, bn-IN, mr-IN, kn-IN, gu-IN, pa-IN, ml-IN, od-IN, or enhi code-mix), write Indic words in native script with common finance terms (UPI, bill, MRP, SIP) natural for text-to-speech, and keep under 550 characters without markdown or emojis."
+)
 
 _PRE_SPEND_PROMPT = (
     "You are PaisaWapas's calm vernacular Pre-Spend Pause Assistant for Indian households. "
@@ -383,6 +393,91 @@ class SarvamLLMAdapter:
             )
 
         return guidance_text, self._usage_record(
+            latency_ms=latency_ms,
+            status="ok",
+            prompt_tokens=prompt_toks,
+            completion_tokens=comp_toks,
+        )
+
+    async def generate_audio_brief(
+        self,
+        *,
+        session: AuditSessionResponse,
+        language: str = "enhi",
+    ) -> tuple[str | None, AdapterUsageRecord]:
+        summary = session.summary_metrics
+        top_titles = [
+            sanitize_text_for_storage(f.title) for f in session.findings[:3]
+        ]
+        has_pharma = any(f.category == "pharma_comparison" for f in session.findings)
+        payload: dict[str, Any] = {
+            "target_language": _LANGUAGE_LABELS.get(language, language),
+            "doc_type": session.doc_type,
+            "extraction_status": session.extraction_status,
+            "finding_count": summary.finding_count,
+            "one_time_observed_total": paise_to_rupees_str(
+                summary.one_time_observed_total_paise
+            ),
+            "recurring_cycle_total": paise_to_rupees_str(
+                summary.recurring_cycle_total_paise
+            ),
+            "annualised_estimate_total": paise_to_rupees_str(
+                summary.annualised_estimate_total_paise
+            ),
+            "illustrative_sip_10yr_total": paise_to_rupees_str(
+                summary.illustrative_sip_10yr_total_paise
+            ),
+            "top_findings": top_titles,
+            "has_pharma_comparison": has_pharma,
+        }
+        messages = [
+            {"role": "system", "content": _AUDIO_BRIEF_PROMPT},
+            {
+                "role": "user",
+                "content": f"Verified deterministic audit summary:\n{json.dumps(payload, ensure_ascii=False)}",
+            },
+        ]
+
+        raw_content, latency_ms, prompt_toks, comp_toks, err_code, call_status = (
+            await self._run_chat_completion(messages=messages, max_tokens=450)
+        )
+        if raw_content is None:
+            return None, self._usage_record(
+                latency_ms=latency_ms,
+                status=call_status,
+                prompt_tokens=prompt_toks,
+                completion_tokens=comp_toks,
+                error_code=err_code,
+            )
+
+        cleaned = _strip_code_fences(raw_content)
+        try:
+            parsed = json.loads(cleaned)
+        except json.JSONDecodeError:
+            parsed = None
+
+        if not isinstance(parsed, dict):
+            return None, self._usage_record(
+                latency_ms=latency_ms,
+                status="error",
+                prompt_tokens=prompt_toks,
+                completion_tokens=comp_toks,
+                error_code="malformed_llm_json",
+            )
+
+        brief_text = sanitize_text_for_storage(
+            str(parsed.get("brief_text") or "").strip()
+        )
+        if not brief_text:
+            return None, self._usage_record(
+                latency_ms=latency_ms,
+                status="error",
+                prompt_tokens=prompt_toks,
+                completion_tokens=comp_toks,
+                error_code="empty_brief_text",
+            )
+
+        return brief_text, self._usage_record(
             latency_ms=latency_ms,
             status="ok",
             prompt_tokens=prompt_toks,
