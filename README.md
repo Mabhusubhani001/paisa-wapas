@@ -7,6 +7,22 @@ PaisaWapas helps Indian households audit bank/card statements, pharmacy bills, a
 
 ---
 
+## How Judges Can Test in 2 Minutes
+
+1. **Confirm Backend Readiness:** Open the app and verify the top-right header pill reads **`API Ready`** (zero login required).
+2. **Test Statement & Bill Auditing (`Statement & Bill Auditor` tab):**
+   - **One-Tap Synthetic Demos:** Optionally tick **`Include live Sarvam Prism triage & 105B guidance on sample runs`**, then click **`Try Bank Statement`**, **`Try Pharmacy Bill`**, or **`Try Kirana Bill`**.
+   - **Or Upload Any Real Bill/Statement:** Leave **`Document Type`** on **`Auto-detect (Recommended)`**, choose a PDF/photo, keep derivative PII redaction enabled, tick **`External Processing Consent`**, and click **`Audit Uploaded File`**.
+   - **Verify Auditability & HITL:** Expand **`Show Evidence & Assumptions`** to check exact `Page / Row` provenance, click **`Confirm & Draft Message`** on a `Prism: Needs Confirmation` card to generate an editable **`Sarvam 105B`** counter/bank draft, and click **`Listen to Brief`** in **`Family Audio Brief`** for **`Bulbul`** vernacular playback.
+3. **Test Voice & Text Pre-Spend Reflection (`Pre-Spend Pause Assistant` tab):**
+   - Enter remaining monthly discretionary budget (`₹`), pick a language (`Hinglish`, `Hindi`, `Telugu`, `Tamil`, `English`, etc.), tick **`External Processing Consent`**, and either click **`Tap to Speak`** (up to `25s`, e.g., *"Kya mujhe 10,000 EMI par phone lena chahiye?"*) or click any sample prompt chip.
+   - Click **`Pause & Check Impact`** to inspect **`Saaras`** transcription, pure-Python budget runway & illustrative 10-year opportunity cost (`pre_spend_v1.0`), **`Sarvam Prism`** risk triage, **`Sarvam 105B`** reflection, and **`Bulbul`** audio playback.
+4. **Inspect Telemetry & Privacy Controls:**
+   - Click **`Telemetry`** in the header to view live `ok` statuses, latencies, and `provider_reported` vs `local_estimate` usage across all 5 Sarvam adapters (`GET /api/telemetry`).
+   - Click **`Clear Session`** to immediately delete persisted session records (`DELETE /api/sessions/{session_id}`).
+
+---
+
 ## Product Boundaries & Honesty Commitments
 
 - **Zero External Payment Interception:** A web app/PWA cannot hook into or block UPI/banking apps (`GPay`, `PhonePe`, `Paytm`). PaisaWapas's Pre-Spend Pause Assistant is strictly a **voluntary reflection tool**.
