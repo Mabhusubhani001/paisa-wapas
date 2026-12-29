@@ -57,8 +57,8 @@ _AUDIO_BRIEF_PROMPT = (
     "You are PaisaWapas's family financial clarity assistant for Indian households. "
     "Respond ONLY with a valid JSON object containing one key: 'brief_text' (string, 2-4 concise spoken-friendly sentences summarizing the audit). "
     "STRICT RULES: "
-    "1) Quote ONLY the exact rupee totals and counts from the input JSON; never invent or alter amounts. "
-    "2) Clearly distinguish verified one-time discrepancies vs recurring patterns vs illustrative 10-year projections (say 'illustrative' / 'not guaranteed'). "
+    "1) Quote ONLY the exact rupee totals and counts present in the input JSON; never invent amounts and never mention ₹0.00 metrics that are omitted. "
+    "2) Clearly distinguish verified one-time discrepancies vs recurring patterns vs illustrative 10-year projections (say 'illustrative' / 'not guaranteed') when present. "
     "3) If 'has_pharma_comparison' is true, include a brief reminder to consult a doctor or licensed pharmacist before changing medicines. "
     "4) For Indian languages (hi-IN, te-IN, ta-IN, bn-IN, mr-IN, kn-IN, gu-IN, pa-IN, ml-IN, od-IN, or enhi code-mix), write Indic words in native script with common finance terms (UPI, bill, MRP, SIP) natural for text-to-speech, and keep under 550 characters without markdown or emojis."
 )
@@ -415,21 +415,25 @@ class SarvamLLMAdapter:
             "doc_type": session.doc_type,
             "extraction_status": session.extraction_status,
             "finding_count": summary.finding_count,
-            "one_time_observed_total": paise_to_rupees_str(
-                summary.one_time_observed_total_paise
-            ),
-            "recurring_cycle_total": paise_to_rupees_str(
-                summary.recurring_cycle_total_paise
-            ),
-            "annualised_estimate_total": paise_to_rupees_str(
-                summary.annualised_estimate_total_paise
-            ),
-            "illustrative_sip_10yr_total": paise_to_rupees_str(
-                summary.illustrative_sip_10yr_total_paise
-            ),
             "top_findings": top_titles,
             "has_pharma_comparison": has_pharma,
         }
+        if summary.one_time_observed_total_paise > 0:
+            payload["one_time_observed_total"] = paise_to_rupees_str(
+                summary.one_time_observed_total_paise
+            )
+        if summary.recurring_cycle_total_paise > 0:
+            payload["recurring_cycle_total"] = paise_to_rupees_str(
+                summary.recurring_cycle_total_paise
+            )
+        if summary.annualised_estimate_total_paise > 0:
+            payload["annualised_estimate_total"] = paise_to_rupees_str(
+                summary.annualised_estimate_total_paise
+            )
+        if summary.illustrative_sip_10yr_total_paise > 0:
+            payload["illustrative_sip_10yr_total"] = paise_to_rupees_str(
+                summary.illustrative_sip_10yr_total_paise
+            )
         messages = [
             {"role": "system", "content": _AUDIO_BRIEF_PROMPT},
             {

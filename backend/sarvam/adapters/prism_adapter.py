@@ -398,6 +398,13 @@ class SarvamPrismAdapter:
         legend = getattr(window_ans, "legend", {}) or {}
         window_label = str(legend.get(str(round(raw_score)), "sleep_24h"))
 
+        # Prevent contradictory "Low Impact" label when Prism recommends waiting or >=50% pause probability.
+        if risk_level == "low_impact" and (
+            should_pause_prob >= self._mid_threshold
+            or window_label in ("sleep_24h", "wait_next_paycheck", "skip_purchase")
+        ):
+            risk_level = "consider_waiting"
+
         return (
             PreSpendPrismAssessment(
                 should_pause_prob=round(should_pause_prob, 6),
