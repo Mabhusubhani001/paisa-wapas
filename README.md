@@ -1,6 +1,6 @@
 # PaisaWapas
 
-**Vernacular Financial Leakage Auditor & Voluntary Pre-Spend Pause Assistant for Indian Households**  
+**paisa bachao PaisaWapas se.....**  
 *Built for the Sarvam AI Year-End Hackathon — Resolution 03: Save More Money*
 
 **Live App:** https://paisa-wapas-iota.vercel.app/
