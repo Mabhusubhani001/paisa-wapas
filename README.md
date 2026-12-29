@@ -3,13 +3,15 @@
 **Vernacular Financial Leakage Auditor & Voluntary Pre-Spend Pause Assistant for Indian Households**  
 *Built for the Sarvam AI Year-End Hackathon — Resolution 03: Save More Money*
 
+**Live App:** https://paisa-wapas-iota.vercel.app/
+
 PaisaWapas helps Indian households audit bank/card statements, pharmacy bills, and kirana receipts using deterministic Python arithmetic (`Zero LLM Math`) backed by **5 isolated Sarvam AI adapters**, plus a **voice/text Pre-Spend Pause Assistant** that calculates remaining monthly budget runway and illustrative 10-year opportunity cost in 11+ Indian languages and Hinglish before a user chooses to spend.
 
 ---
 
 ## How Judges Can Test in 2 Minutes
 
-1. **Confirm Backend Readiness:** Open the app and verify the top-right header pill reads **`API Ready`** (zero login required).
+1. **Open Live App & Confirm Readiness:** Visit https://paisa-wapas-iota.vercel.app/ and verify the top-right header pill reads **`API Ready`** *(zero login required; if the free-tier backend is waking up from sleep, allow ~30s and refresh once)*.
 2. **Test Statement & Bill Auditing (`Statement & Bill Auditor` tab):**
    - **One-Tap Synthetic Demos:** Optionally tick **`Include live Sarvam Prism triage & 105B guidance on sample runs`**, then click **`Try Bank Statement`**, **`Try Pharmacy Bill`**, or **`Try Kirana Bill`**.
    - **Or Upload Any Real Bill/Statement:** Leave **`Document Type`** on **`Auto-detect (Recommended)`**, choose a PDF/photo, keep derivative PII redaction enabled, tick **`External Processing Consent`**, and click **`Audit Uploaded File`**.
